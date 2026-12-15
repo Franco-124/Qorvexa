@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Qorvexa — how a span reaches the database",
+    "output": "docs/diagrams/ingestion-sequence.html",
+    "quality_profile": "showcase",
+    "locale": "en",
+    "legend": { "entries": { "emphasis": { "label": "main path" }, "dashed": { "label": "retry" }, "security": { "label": "authentication" } } }
+  },
+  "participants": [
+    { "id": "app", "type": "external", "label": "Your code", "sublabel": "application thread" },
+    { "id": "sdk", "type": "backend", "label": "SDK worker", "sublabel": "background thread" },
+    { "id": "api", "type": "backend", "label": "Ingestion API", "sublabel": "backend · FastAPI" },
+    { "id": "cost", "type": "backend", "label": "Cost engine", "sublabel": "backend · pure code" },
+    { "id": "db", "type": "database", "label": "PostgreSQL", "sublabel": "spans · traces" }
+  ],
+  "segments": [
+    { "from": 150, "to": 310, "label": "A · Inside your app (never blocks)" },
+    { "from": 330, "to": 780, "label": "B · Sending a batch" },
+    { "from": 800, "to": 990, "label": "C · Retry after a failure" }
+  ],
+  "messages": [
+    { "id": "span-ends", "from": "app", "to": "sdk", "y": 200, "label": "1. span ends", "note": "record added to a bounded queue" },
+    { "id": "returns", "from": "sdk", "to": "app", "y": 260, "label": "2. returns at once", "variant": "return", "note": "queue full: record dropped and counted" },
+    { "id": "post-batch", "from": "sdk", "to": "api", "y": 380, "label": "3. POST /events/batch", "variant": "emphasis", "note": "API key in header · up to 500 records" },
+    { "id": "auth-key", "from": "api", "to": "db", "y": 440, "label": "4. check API key", "variant": "security", "note": "hash lookup, cached 60 s · 401 if invalid" },
+    { "id": "project", "from": "db", "to": "api", "y": 500, "label": "5. project_id", "variant": "return", "note": "each record is validated on its own" },
+    { "id": "price", "from": "api", "to": "cost", "y": 560, "label": "6. price LLM spans", "note": "price in effect at span start" },
+    { "id": "priced", "from": "cost", "to": "api", "y": 620, "label": "7. cost + source", "variant": "return" },
+    { "id": "insert", "from": "api", "to": "db", "y": 655, "label": "8. insert, skip duplicates", "variant": "emphasis", "note": "new spans also update trace totals" },
+    { "id": "counts", "from": "db", "to": "api", "y": 715, "label": "9. rows inserted", "variant": "return" },
+    { "id": "accepted", "from": "api", "to": "sdk", "y": 755, "label": "10. 202 accepted · duplicates · rejected", "variant": "return" },
+    { "id": "retry", "from": "sdk", "to": "api", "y": 850, "label": "11. resend same batch", "variant": "dashed", "note": "after timeout, 429 or 5xx · backoff + jitter" },
+    { "id": "reinsert", "from": "api", "to": "db", "y": 910, "label": "12. insert again", "variant": "dashed", "note": "same event_ids" },
+    { "id": "no-rows", "from": "db", "to": "api", "y": 950, "label": "13. 0 new rows", "variant": "return" },
+    { "id": "dup-ok", "from": "api", "to": "sdk", "y": 975, "label": "14. 202 all duplicates", "variant": "return" }
+  ],
+  "activations": [
+    { "participant": "sdk", "from": 195, "to": 980, "type": "backend" },
+    { "participant": "api", "from": 380, "to": 760, "type": "backend" },
+    { "participant": "cost", "from": 556, "to": 625, "type": "backend" },
+    { "participant": "db", "from": 436, "to": 720, "type": "database" },
+    { "participant": "api", "from": 850, "to": 980, "type": "backend" },
+    { "participant": "db", "from": 906, "to": 955, "type": "database" }
+  ],
+  "cards": [
+    { "dot": "emerald", "title": "A · Your app is never slowed down", "items": ["Your code only drops a record on a queue (steps 1–2)", "Sending happens on a separate thread", "SDK errors are logged, never raised"] },
+    { "dot": "violet", "title": "B · One batch, one transaction", "items": ["The project comes from the API key, not the payload (4–5)", "Only LLM spans are priced (6–7)", "Duplicates are skipped by (project_id, event_id) (8)"] },
+    { "dot": "rose", "title": "C · Retries are harmless", "items": ["A resent batch keeps its event_ids (11)", "The database finds nothing new to insert (12–13)", "Totals do not change; the SDK gets 202 (14)"] }
+  ]
+}
