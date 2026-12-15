@@ -1,0 +1,12 @@
+{
+  "config": {
+    "default": true,
+    "MD013": false,  // line length: prose and tables wrap freely
+    "MD033": false,  // inline HTML: used for centered logo and <picture>
+    "MD041": false,  // first line heading: README starts with the logo block
+    "MD024": { "siblings_only": true },
+    "MD036": false,  // bold labels such as **Goals (MVP)** are intentional sub-labels
+    "MD060": false
+  },
+  "ignores": ["node_modules", ".atl", "odd", "**/CHANGELOG.md", "docs/MASTER_SPEC.md"]
+}

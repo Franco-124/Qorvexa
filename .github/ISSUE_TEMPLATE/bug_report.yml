@@ -1,0 +1,42 @@
+name: Bug report
+description: Something does not work as documented.
+labels: ["type:bug", "status:triage"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options: [Python SDK, Backend / API, Dashboard, Docker deployment, Documentation]
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include the exact error message. Remove API keys, prompts and personal data.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Qorvexa version or commit
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python / Node versions, Docker version, LLM provider SDK versions.
