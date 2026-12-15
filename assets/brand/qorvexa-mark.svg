@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Qorvexa">
+  <title>Qorvexa</title>
+  <!-- Ring: the "Q", open where the tail exits -->
+  <path d="M40 47.32A20 20 0 1 1 47.32 40" fill="none" stroke="#A78BFA" stroke-width="6" stroke-linecap="round"/>
+  <!-- Trace waterfall: a root span and two nested spans on a shared timeline -->
+  <rect x="18" y="22" width="24" height="4.5" rx="2.25" fill="#A78BFA"/>
+  <rect x="21" y="28.75" width="12" height="4.5" rx="2.25" fill="#A78BFA"/>
+  <rect x="29" y="35.5" width="11" height="4.5" rx="2.25" fill="#A78BFA"/>
+  <!-- Tail of the Q -->
+  <path d="M43.5 43.5L53 53" stroke="#A78BFA" stroke-width="6" stroke-linecap="round"/>
+</svg>
