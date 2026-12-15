@@ -1,6 +1,6 @@
 # 0009. SDK transport: background worker with bounded queue
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-15)
 - **Date:** 2026-12-15
 - **Spec:** §6.6, §6.7, §12.1, §12.3
 

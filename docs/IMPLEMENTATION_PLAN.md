@@ -1,6 +1,6 @@
 # Qorvexa Implementation Plan — MVP to v0.1.0
 
-- **Status:** Proposed (Phase 0)
+- **Status:** Accepted (Phase 0, 2026-12-15)
 - **Source:** [MASTER_SPEC.md §18–§19](MASTER_SPEC.md#18-implementation-roadmap) · [ARCHITECTURE.md](ARCHITECTURE.md)
 - **Tracking:** one GitHub milestone per phase, one issue per work unit (IDs below), one PR per work unit
 
@@ -31,7 +31,7 @@ Phases 1 and 2 run in parallel: both build against the contracts in [EVENT_SCHEM
 | P0-7 | SDK public API | `docs/SDK_API.md` |
 | P0-8 | Implementation plan | this document |
 
-**Gate:** ADRs accepted (status changed to `Accepted`), open questions in [§9](#9-open-questions) answered, GitHub milestones and issues created.
+**Gate:** ADRs accepted, decisions in [§9](#9-phase-0-decisions) recorded, GitHub milestones and issues created. ✅ Passed on 2026-12-15.
 
 ## 3. Phase 1 — Core SDK (`sdk/python`)
 
@@ -121,14 +121,16 @@ Phases 1 and 2 run in parallel: both build against the contracts in [EVENT_SCHEM
 
 **Gate (= spec §19):** every MVP acceptance criterion checked and linked to its evidence in the release notes.
 
-## 9. Open questions
+## 9. Phase 0 decisions
 
-Answer before the Phase 0 gate. Each answer is recorded in the relevant ADR.
+Answered on 2026-12-15 by the project owner.
 
-1. Accept the spec corrections listed in [ARCHITECTURE.md §11](ARCHITECTURE.md#11-corrections-to-the-master-spec)?
-2. Default retention: 30 days?
-3. Ingestion window for timestamps: last 30 days / 10 minutes in the future?
-4. Bundled pricing catalog: which models ship in v0.1.0 (proposal: current OpenAI and Anthropic text models)?
+| # | Question | Decision |
+|---|---|---|
+| 1 | Accept the spec corrections in [ARCHITECTURE.md §11](ARCHITECTURE.md#11-corrections-to-the-master-spec)? | **Yes, all.** ADRs 0001–0010 are `Accepted`. |
+| 2 | Default retention | **30 days** (`QORVEXA_RETENTION_DAYS=30`); per-project override, `0` keeps data forever. |
+| 3 | Ingestion timestamp window | **Last 30 days / 10 minutes in the future**; outside → `timestamp_out_of_range`. |
+| 4 | Bundled pricing catalog for v0.1.0 | **Current OpenAI and Anthropic text models**, with aliases for dated snapshots. Legacy models are added by the admin when needed. |
 
 ## 10. Risks
 

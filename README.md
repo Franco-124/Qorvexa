@@ -11,10 +11,10 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-A78BFA" alt="License: Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/status-design%20phase-orange" alt="Status: design phase">
+  <img src="https://img.shields.io/badge/status-building%20MVP-orange" alt="Status: building the MVP">
 </p>
 
-> **Status:** Qorvexa is in **Phase 0 (architecture and contracts)**. There is no installable release yet.
+> **Status:** the MVP design is approved and implementation has started (**Phase 1: SDK**, **Phase 2: backend**). There is no installable release yet.
 > Follow the [roadmap](docs/MASTER_SPEC.md#18-implementation-roadmap) or watch the repository for `v0.1.0`.
 
 ## What it does

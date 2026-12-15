@@ -1,6 +1,6 @@
 # Qorvexa Data Model
 
-- **Status:** Proposed (Phase 0)
+- **Status:** Accepted (Phase 0, 2026-12-15)
 - **Database:** PostgreSQL 16 · SQLAlchemy 2.x · Alembic
 - **Related:** [ARCHITECTURE.md](ARCHITECTURE.md) · [API_CONTRACTS.md](API_CONTRACTS.md) · ADRs [0003](adr/0003-identifiers-and-idempotency.md), [0004](adr/0004-cost-accounting.md), [0005](adr/0005-trace-aggregation.md), [0006](adr/0006-authentication-realms.md), [0007](adr/0007-implicit-default-workspace.md)
 

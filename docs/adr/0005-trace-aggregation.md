@@ -1,6 +1,6 @@
 # 0005. Trace aggregation rule
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-15)
 - **Date:** 2026-12-15
 - **Spec:** §9.6, §10.4, §10.5
 

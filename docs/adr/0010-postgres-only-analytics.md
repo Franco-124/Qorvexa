@@ -1,6 +1,6 @@
 # 0010. Analytics and retention on PostgreSQL only
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-15)
 - **Date:** 2026-12-15
 - **Spec:** §4.4, §9.4, §12.2
 

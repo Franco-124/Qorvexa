@@ -1,6 +1,6 @@
 # 0007. Implicit default workspace
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-15)
 - **Date:** 2026-12-15
 - **Spec:** §9.6, §9.7, §17.3
 

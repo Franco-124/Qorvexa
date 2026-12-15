@@ -1,6 +1,6 @@
 # 0004. Cost accounting and pricing registry
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-15)
 - **Date:** 2026-12-15
 - **Spec:** §7.4, §7.5, §8
 

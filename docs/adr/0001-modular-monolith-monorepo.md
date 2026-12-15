@@ -1,6 +1,6 @@
 # 0001. Modular monolith in a monorepo
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-15)
 - **Date:** 2026-12-15
 - **Spec:** §4.1, §4.4, §5
 

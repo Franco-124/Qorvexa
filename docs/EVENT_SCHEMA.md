@@ -1,6 +1,6 @@
 # Qorvexa Event Schema (wire format v1)
 
-- **Status:** Proposed (Phase 0)
+- **Status:** Accepted (Phase 0, 2026-12-15)
 - **Used by:** `POST /api/v1/events/batch`, `POST /api/v1/events` ([API_CONTRACTS.md §6](API_CONTRACTS.md#6-ingestion))
 - **Decisions:** [ADR 0002](adr/0002-span-centric-event-model.md) (span-centric model), [ADR 0003](adr/0003-identifiers-and-idempotency.md) (IDs), [ADR 0004](adr/0004-cost-accounting.md) (usage and cost)
 

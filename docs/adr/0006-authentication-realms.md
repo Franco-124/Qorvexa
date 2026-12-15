@@ -1,6 +1,6 @@
 # 0006. Two authentication realms: admin session and project API keys
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-15)
 - **Date:** 2026-12-15
 - **Spec:** §9.5, §11.3, §18 Phase 3 ("Authentication for local installation")
 
