@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Qorvexa MVP — system overview",
+    "output": "docs/diagrams/system-overview.html",
+    "quality_profile": "showcase",
+    "locale": "en"
+  },
+  "components": [
+    { "id": "app", "type": "external", "label": "Your AI application", "sublabel": "OpenAI · Anthropic · agents", "pos": [40, 200], "size": [160, 64] },
+    { "id": "sdk", "type": "backend", "label": "qorvexa SDK", "sublabel": "in-process · bounded queue", "pos": [270, 200], "size": [150, 64], "tag": "Python" },
+    { "id": "ingest", "type": "backend", "label": "Ingestion API", "sublabel": "POST /api/v1/events/batch", "pos": [550, 200], "size": [170, 64], "tag": "idempotent" },
+    { "id": "pricing", "type": "backend", "label": "Cost engine", "sublabel": "pure · versioned prices", "pos": [550, 40], "size": [170, 64] },
+    { "id": "db", "type": "database", "label": "PostgreSQL", "sublabel": "spans · traces · pricing", "pos": [800, 200], "size": [160, 64], "tag": "volume" },
+    { "id": "retention", "type": "backend", "label": "Retention job", "sublabel": "daily · advisory lock", "pos": [800, 40], "size": [160, 64] },
+    { "id": "mgmt", "type": "backend", "label": "Management & Analytics API", "sublabel": "/api/v1 · admin session", "pos": [780, 370], "size": [200, 64] },
+    { "id": "dashboard", "type": "frontend", "label": "Dashboard", "sublabel": "Next.js · proxies /api/*", "pos": [500, 370], "size": [160, 64] },
+    { "id": "admin", "type": "external", "label": "Operator", "sublabel": "single admin", "pos": [300, 370], "size": [120, 64], "icon": "person" }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Docker Compose — your infrastructure", "wraps": ["ingest", "pricing", "db", "retention", "mgmt", "dashboard"] }
+  ],
+  "connections": [
+    { "id": "app-sdk", "from": "app", "to": "sdk", "label": "spans" },
+    { "id": "sdk-ingest", "from": "sdk", "to": "ingest", "label": "HTTPS · API key", "variant": "emphasis" },
+    { "id": "ingest-pricing", "from": "ingest", "to": "pricing", "label": "price at start_time" },
+    { "id": "ingest-db", "from": "ingest", "to": "db", "label": "upsert", "variant": "emphasis" },
+    { "id": "retention-db", "from": "retention", "to": "db", "label": "delete expired", "variant": "dashed" },
+    { "id": "admin-dashboard", "from": "admin", "to": "dashboard", "label": "browser" },
+    { "id": "dashboard-mgmt", "from": "dashboard", "to": "mgmt", "label": "REST · cookie", "variant": "security" },
+    { "id": "mgmt-db", "from": "mgmt", "to": "db", "label": "scoped SQL" }
+  ],
+  "cards": [
+    { "dot": "violet", "title": "Ingestion path", "items": ["SDK batches finished spans off the request path", "Project comes from the API key, never the payload", "Duplicates are ignored by (project_id, event_id)", "Cost is calculated once, at ingest, from the price effective at span start"] },
+    { "dot": "emerald", "title": "Read path", "items": ["Single admin, HttpOnly session cookie", "Every query is scoped to one project and a time range", "Analytics are SQL aggregates on spans and traces"] },
+    { "dot": "rose", "title": "Guarantees", "items": ["Telemetry never breaks the application", "Best-effort delivery, documented", "Unknown cost is never shown as $0", "Prompts and completions are off by default"] }
+  ]
+}
