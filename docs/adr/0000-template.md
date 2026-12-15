@@ -1,6 +1,6 @@
 # NNNN. Title in imperative form
 
-- **Status:** Proposed | Accepted | Superseded by [NNNN](NNNN-title.md)
+- **Status:** Proposed | Accepted | Superseded by NNNN
 - **Date:** YYYY-MM-DD
 - **Spec:** MASTER_SPEC sections this decision implements or changes
 
