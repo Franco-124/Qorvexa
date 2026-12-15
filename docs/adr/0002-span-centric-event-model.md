@@ -1,6 +1,6 @@
 # 0002. Span-centric event model
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-15)
 - **Date:** 2026-12-15
 - **Spec:** §7.1, §7.3 (**corrects** the initial event type list)
 

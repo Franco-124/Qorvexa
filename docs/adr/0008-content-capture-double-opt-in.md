@@ -1,6 +1,6 @@
 # 0008. Content capture requires double opt-in
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-15)
 - **Date:** 2026-12-15
 - **Spec:** §11.1, §11.2
 

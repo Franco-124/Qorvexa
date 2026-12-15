@@ -1,6 +1,6 @@
 # Qorvexa API Contracts
 
-- **Status:** Proposed (Phase 0)
+- **Status:** Accepted (Phase 0, 2026-12-15)
 - **Base path:** `/api/v1` · **Format:** JSON (UTF-8)
 - **Related:** [EVENT_SCHEMA.md](EVENT_SCHEMA.md) (ingestion wire format) · [DATA_MODEL.md](DATA_MODEL.md) · [ADR 0006](adr/0006-authentication-realms.md)
 

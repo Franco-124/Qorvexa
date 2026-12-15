@@ -1,6 +1,6 @@
 # Qorvexa Architecture
 
-- **Status:** Proposed (Phase 0)
+- **Status:** Accepted (Phase 0, 2026-12-15)
 - **Spec:** [MASTER_SPEC.md](MASTER_SPEC.md) v1.1 · **Decisions:** [ADRs](adr/README.md)
 - **Related:** [DATA_MODEL.md](DATA_MODEL.md) · [API_CONTRACTS.md](API_CONTRACTS.md) · [SDK_API.md](SDK_API.md) · [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)
 
@@ -244,7 +244,7 @@ The backend makes **no outbound network calls**: no telemetry, update checks or 
 
 ## 11. Corrections to the master spec
 
-Phase 0 found these gaps or inconsistencies in MASTER_SPEC v1.1. Each one is resolved by an ADR pending approval.
+Phase 0 found these gaps or inconsistencies in MASTER_SPEC v1.1. Each one is resolved by an ADR, all accepted on 2026-12-15.
 
 | Spec | Issue | Resolution |
 |---|---|---|

@@ -2,8 +2,8 @@
 
 Thanks for your interest in Qorvexa. This guide explains how work is organized and what a good contribution looks like.
 
-> Qorvexa is in **Phase 0 (architecture and contracts)**. The most valuable contributions right now are reviews of
-> the design documents in [`docs/`](docs/) and issues that point out gaps or inconsistencies.
+> The MVP design is approved and implementation is in **Phase 1 (SDK)** and **Phase 2 (backend)**. Pick an issue from those
+> milestones; each one is a work unit from [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md).
 
 ## Ground rules
 

@@ -1,6 +1,6 @@
 # 0003. Identifiers and idempotency
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-15)
 - **Date:** 2026-12-15
 - **Spec:** §6.6, §7.1, §7.2, §9.4 (**corrects** "trace_id/span_id: uuid" and "project_id in the payload")
 

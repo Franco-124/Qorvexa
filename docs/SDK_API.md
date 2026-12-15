@@ -1,6 +1,6 @@
 # Qorvexa Python SDK — Public API
 
-- **Status:** Proposed (Phase 0)
+- **Status:** Accepted (Phase 0, 2026-12-15)
 - **Package:** `qorvexa` on PyPI · Python 3.10+ · one runtime dependency (`httpx`)
 - **Related:** [EVENT_SCHEMA.md](EVENT_SCHEMA.md) · [ADR 0009](adr/0009-sdk-transport.md) · [ARCHITECTURE.md §4.1](ARCHITECTURE.md#41-sdk)
 

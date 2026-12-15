@@ -18,8 +18,8 @@ If code, docs and spec disagree, stop and point out the conflict. Changing a dec
 
 ## Current phase
 
-**Phase 0 — architecture and contracts.** Do not write production code until the Phase 0 documents are approved.
-Check the milestone of the issue you are working on.
+**Phase 1 (Core SDK) and Phase 2 (Backend)**, in parallel. Phase 0 design is approved (2026-12-15); its decisions are in
+`docs/IMPLEMENTATION_PLAN.md` §9. Work only on issues from the current milestones, one work unit per PR.
 
 ## Non-negotiable rules
 
