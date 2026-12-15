@@ -1,0 +1,251 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "Qorvexa MVP — database schema",
+    "locale": "en",
+    "output": "docs/diagrams/data-model.html",
+    "quality_profile": "standard"
+  },
+  "layout": {
+    "mode": "grid",
+    "gapX": 80,
+    "gapY": 40,
+    "entityW": 280
+  },
+  "entities": [
+    {
+      "id": "users",
+      "label": "users",
+      "tag": "access",
+      "row": 0,
+      "col": 0,
+      "attributes": [
+        {"name": "id", "type": "uuid", "key": "pk"},
+        {"name": "email", "type": "citext", "key": "uk"},
+        {"name": "password_hash", "type": "text"},
+        {"name": "is_admin", "type": "boolean"},
+        {"name": "password_changed_at", "type": "timestamptz"},
+        {"name": "last_login_at", "type": "timestamptz null"},
+        {"name": "created_at", "type": "timestamptz"}
+      ]
+    },
+    {
+      "id": "sessions",
+      "label": "sessions",
+      "tag": "access",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        {"name": "id", "type": "uuid", "key": "pk"},
+        {"name": "user_id", "type": "uuid", "key": "fk", "references": "users.id"},
+        {"name": "token_hash", "type": "bytea", "key": "uk"},
+        {"name": "created_at", "type": "timestamptz"},
+        {"name": "last_seen_at", "type": "timestamptz"},
+        {"name": "expires_at", "type": "timestamptz"},
+        {"name": "revoked_at", "type": "timestamptz null"}
+      ]
+    },
+    {
+      "id": "workspaces",
+      "label": "workspaces",
+      "tag": "tenancy",
+      "row": 0,
+      "col": 1,
+      "attributes": [
+        {"name": "id", "type": "uuid", "key": "pk"},
+        {"name": "name", "type": "varchar(120)"},
+        {"name": "created_at", "type": "timestamptz"}
+      ]
+    },
+    {
+      "id": "projects",
+      "label": "projects",
+      "tag": "tenancy",
+      "row": 1,
+      "col": 1,
+      "attributes": [
+        {"name": "id", "type": "uuid", "key": "pk"},
+        {"name": "workspace_id", "type": "uuid", "key": "fk", "references": "workspaces.id"},
+        {"name": "name", "type": "varchar(120)"},
+        {"name": "slug", "type": "varchar(64)", "key": "uk"},
+        {"name": "content_capture_enabled", "type": "boolean"},
+        {"name": "retention_days", "type": "integer null"},
+        {"name": "created_at", "type": "timestamptz"},
+        {"name": "updated_at", "type": "timestamptz"},
+        {"name": "deleted_at", "type": "timestamptz null"}
+      ]
+    },
+    {
+      "id": "api_keys",
+      "label": "api_keys",
+      "tag": "tenancy",
+      "row": 2,
+      "col": 1,
+      "attributes": [
+        {"name": "id", "type": "uuid", "key": "pk"},
+        {"name": "project_id", "type": "uuid", "key": "fk", "references": "projects.id"},
+        {"name": "name", "type": "varchar(120)"},
+        {"name": "prefix", "type": "char(8)", "key": "uk"},
+        {"name": "secret_hash", "type": "bytea"},
+        {"name": "created_at", "type": "timestamptz"},
+        {"name": "last_used_at", "type": "timestamptz null"},
+        {"name": "revoked_at", "type": "timestamptz null"}
+      ]
+    },
+    {
+      "id": "traces",
+      "label": "traces",
+      "tag": "telemetry",
+      "row": 0,
+      "col": 2,
+      "attributes": [
+        {"name": "project_id", "type": "uuid", "key": ["pk", "fk"], "references": "projects.id"},
+        {"name": "trace_id", "type": "char(32)", "key": "pk"},
+        {"name": "root_span_id", "type": "char(16) null"},
+        {"name": "name", "type": "varchar(256) null"},
+        {"name": "agent_name", "type": "varchar(128) null"},
+        {"name": "workflow_name", "type": "varchar(128) null"},
+        {"name": "environment", "type": "varchar(64) null"},
+        {"name": "status", "type": "varchar(16)"},
+        {"name": "start_time", "type": "timestamptz"},
+        {"name": "end_time", "type": "timestamptz"},
+        {"name": "duration_ms", "type": "double precision"},
+        {"name": "span_count", "type": "integer"},
+        {"name": "llm_call_count", "type": "integer"},
+        {"name": "error_count", "type": "integer"},
+        {"name": "input_tokens", "type": "bigint"},
+        {"name": "output_tokens", "type": "bigint"},
+        {"name": "cached_input_tokens", "type": "bigint"},
+        {"name": "reasoning_tokens", "type": "bigint"},
+        {"name": "usage_unknown_count", "type": "integer"},
+        {"name": "cost_amount", "type": "numeric(20,10)"},
+        {"name": "cost_currency", "type": "char(3)"},
+        {"name": "cost_unavailable_count", "type": "integer"},
+        {"name": "cost_estimated_count", "type": "integer"},
+        {"name": "metadata", "type": "jsonb"},
+        {"name": "created_at", "type": "timestamptz"},
+        {"name": "updated_at", "type": "timestamptz"}
+      ],
+      "width": 330
+    },
+    {
+      "id": "spans",
+      "label": "spans",
+      "tag": "telemetry",
+      "row": 1,
+      "col": 2,
+      "attributes": [
+        {"name": "project_id", "type": "uuid", "key": ["pk", "fk"], "references": "traces.project_id"},
+        {"name": "span_id", "type": "char(16)", "key": "pk"},
+        {"name": "trace_id", "type": "char(32)", "key": "fk", "references": "traces.trace_id"},
+        {"name": "parent_span_id", "type": "char(16) null"},
+        {"name": "event_id", "type": "uuid", "key": "uk"},
+        {"name": "kind", "type": "varchar(16)"},
+        {"name": "name", "type": "varchar(256)"},
+        {"name": "agent_name", "type": "varchar(128) null"},
+        {"name": "workflow_name", "type": "varchar(128) null"},
+        {"name": "environment", "type": "varchar(64) null"},
+        {"name": "status", "type": "varchar(16)"},
+        {"name": "error_type", "type": "varchar(128) null"},
+        {"name": "error_message", "type": "varchar(2048) null"},
+        {"name": "start_time", "type": "timestamptz"},
+        {"name": "end_time", "type": "timestamptz"},
+        {"name": "duration_ms", "type": "double precision"},
+        {"name": "provider", "type": "varchar(64) null"},
+        {"name": "model", "type": "varchar(128) null"},
+        {"name": "input_tokens", "type": "bigint null"},
+        {"name": "output_tokens", "type": "bigint null"},
+        {"name": "cached_input_tokens", "type": "bigint null"},
+        {"name": "cache_write_input_tokens", "type": "bigint null"},
+        {"name": "reasoning_tokens", "type": "bigint null"},
+        {"name": "usage_details", "type": "jsonb null"},
+        {"name": "cost_amount", "type": "numeric(20,10) null"},
+        {"name": "cost_currency", "type": "char(3) null"},
+        {"name": "cost_source", "type": "varchar(20) null"},
+        {"name": "cost_reason", "type": "varchar(32) null"},
+        {"name": "cost_method", "type": "varchar(16) null"},
+        {"name": "pricing_record_id", "type": "uuid null", "key": "fk", "references": "pricing_records.id"},
+        {"name": "metadata", "type": "jsonb"},
+        {"name": "content", "type": "jsonb null"},
+        {"name": "sdk_name", "type": "varchar(32)"},
+        {"name": "sdk_version", "type": "varchar(32)"},
+        {"name": "ingested_at", "type": "timestamptz"}
+      ],
+      "width": 330
+    },
+    {
+      "id": "span_events",
+      "label": "span_events",
+      "tag": "telemetry",
+      "row": 2,
+      "col": 2,
+      "attributes": [
+        {"name": "project_id", "type": "uuid", "key": ["pk", "fk"], "references": "traces.project_id"},
+        {"name": "event_id", "type": "uuid", "key": "pk"},
+        {"name": "trace_id", "type": "char(32)", "key": "fk", "references": "traces.trace_id"},
+        {"name": "span_id", "type": "char(16) null"},
+        {"name": "name", "type": "varchar(256)"},
+        {"name": "timestamp", "type": "timestamptz"},
+        {"name": "attributes", "type": "jsonb"},
+        {"name": "ingested_at", "type": "timestamptz"}
+      ],
+      "width": 330
+    },
+    {
+      "id": "pricing_records",
+      "label": "pricing_records",
+      "tag": "pricing",
+      "row": 0,
+      "col": 3,
+      "attributes": [
+        {"name": "id", "type": "uuid", "key": "pk"},
+        {"name": "provider", "type": "varchar(64)"},
+        {"name": "model", "type": "varchar(128)"},
+        {"name": "aliases", "type": "text[]"},
+        {"name": "input_per_mtok", "type": "numeric(18,9)"},
+        {"name": "output_per_mtok", "type": "numeric(18,9)"},
+        {"name": "cached_input_per_mtok", "type": "numeric(18,9) null"},
+        {"name": "cache_write_per_mtok", "type": "numeric(18,9) null"},
+        {"name": "currency", "type": "char(3)"},
+        {"name": "effective_from", "type": "timestamptz"},
+        {"name": "effective_to", "type": "timestamptz null"},
+        {"name": "source", "type": "varchar(256)"},
+        {"name": "catalog_version", "type": "varchar(32) null", "key": "fk", "references": "pricing_catalog_versions.version"},
+        {"name": "created_by", "type": "uuid null", "key": "fk", "references": "users.id"},
+        {"name": "created_at", "type": "timestamptz"}
+      ],
+      "width": 330
+    },
+    {
+      "id": "pricing_catalog_versions",
+      "label": "pricing_catalog_versions",
+      "tag": "pricing",
+      "row": 1,
+      "col": 3,
+      "attributes": [
+        {"name": "version", "type": "varchar(32)", "key": "pk"},
+        {"name": "source", "type": "varchar(256)"},
+        {"name": "record_count", "type": "integer"},
+        {"name": "loaded_at", "type": "timestamptz"}
+      ],
+      "width": 330
+    }
+  ],
+  "relationships": [
+    {"id": "session-user", "from": "sessions", "to": "users", "label": "belongs to", "fromCardinality": "many", "toCardinality": "one"},
+    {"id": "project-workspace", "from": "projects", "to": "workspaces", "label": "in", "fromCardinality": "many", "toCardinality": "one"},
+    {"id": "key-project", "from": "api_keys", "to": "projects", "label": "authorizes", "fromCardinality": "many", "toCardinality": "one"},
+    {"id": "trace-project", "from": "traces", "to": "projects", "label": "scoped to", "fromCardinality": "many", "toCardinality": "one"},
+    {"id": "span-trace", "from": "spans", "to": "traces", "label": "totals roll up", "fromCardinality": "many", "toCardinality": "one", "identifying": true},
+    {"id": "event-trace", "from": "span_events", "to": "traces", "label": "in", "fromCardinality": "many", "toCardinality": "one"},
+    {"id": "span-price", "from": "spans", "to": "pricing_records", "label": "priced by", "fromCardinality": "many", "fromOptional": true, "toCardinality": "one", "toOptional": true, "variant": "dashed"},
+    {"id": "price-catalog", "from": "pricing_records", "to": "pricing_catalog_versions", "label": "loaded from", "fromCardinality": "many", "toCardinality": "one", "toOptional": true},
+    {"id": "price-user", "from": "pricing_records", "to": "users", "label": "added by", "fromCardinality": "many", "toCardinality": "one", "toOptional": true, "variant": "dashed"}
+  ],
+  "cards": [
+    {"dot": "violet", "title": "Telemetry", "items": ["Primary keys start with project_id: every query is scoped", "spans → traces totals are maintained at ingest (ADR 0005)", "parent_span_id and span_events.span_id have no FK: children may arrive first"]},
+    {"dot": "amber", "title": "Pricing", "items": ["pricing_records are append-only; ranges cannot overlap per provider + model", "A span keeps the exact pricing_record_id used for its cost"]},
+    {"dot": "rose", "title": "Secrets", "items": ["Only hashes are stored: password_hash, token_hash, secret_hash", "Keys are found by their public 8-char prefix"]}
+  ]
+}
