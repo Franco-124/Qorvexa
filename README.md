@@ -50,8 +50,17 @@ Python SDK → FastAPI backend → PostgreSQL → Next.js dashboard, deployed wi
 | Document | Purpose |
 |---|---|
 | [MASTER_SPEC.md](docs/MASTER_SPEC.md) | Authoritative product and technical specification |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, flows, deployment, guarantees |
+| [DATA_MODEL.md](docs/DATA_MODEL.md) | PostgreSQL schema, constraints, indexes, data lifecycle |
+| [API_CONTRACTS.md](docs/API_CONTRACTS.md) | REST API: auth, projects, keys, traces, analytics, pricing |
+| [EVENT_SCHEMA.md](docs/EVENT_SCHEMA.md) | Ingestion wire format v1 and usage normalization |
+| [SDK_API.md](docs/SDK_API.md) | Python SDK public API |
+| [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | Phases, work units and gates to v0.1.0 |
+| [ADRs](docs/adr/README.md) | Architecture decisions and spec corrections |
 
-Design documents (architecture, data model, API contracts, SDK API, implementation plan) are being written in Phase 0.
+<p align="center">
+  <img src="docs/diagrams/system-overview.png" alt="Qorvexa system overview" width="860">
+</p>
 
 ## License
 
