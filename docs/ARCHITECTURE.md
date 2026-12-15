@@ -67,7 +67,7 @@ qorvexa/
 
 - Context lives in `contextvars`, so nesting works across `await` automatically. Work handed to threads keeps the
   parent only when wrapped (`qorvexa.wrap_context(fn)`); process boundaries start new traces unless a `traceparent` is passed.
-- Instrumentation wraps **a specific client instance** (`instrument_openai(client)`), not the global module, so it never
+- Instrumentation wraps **a specific client instance** (`instrument_openai(client, qx)`), not the global module, so it never
   changes code the user did not opt in. The wrapper returns the provider's response object unchanged.
 - Streaming responses are wrapped in a pass-through iterator; usage is read from the final chunk. If the provider does
   not report usage for a stream (OpenAI without `stream_options.include_usage`), usage stays unknown.
