@@ -20,7 +20,9 @@ classifiers = [
     "Topic :: System :: Monitoring",
     "Typing :: Typed",
 ]
-dependencies = []
+dependencies = [
+    "httpx>=0.27,<1",
+]
 
 [project.urls]
 Homepage = "https://github.com/Franco-124/Qorvexa"

@@ -62,6 +62,7 @@ qorvexa/
   records.py        Wire format v1: span and event records, batch envelope (EVENT_SCHEMA.md)
   ids.py            trace/span/event ID generation (W3C hex IDs, UUIDv7)
   transport.py      Background worker, bounded queue, batching, retries (ADR 0009)
+  sender.py         One HTTP attempt per batch (httpx); classifies sent / retry / dropped
   usage.py          Normalized usage model shared by adapters
   providers/        openai.py, anthropic.py — instrument a client instance, normalize usage
 ```
