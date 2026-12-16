@@ -7,11 +7,14 @@ The background transport (ADR 0009) is added in work unit P1-6; until then ``flu
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Mapping
 
 from qorvexa.config import Settings, resolve_settings
-from qorvexa.span import SpanData
-from qorvexa.tracing import Recorder, SpanOptions, SpanScope, checked_kind
+from qorvexa.context import current_context
+from qorvexa.records import Record, event_record, span_record
+from qorvexa.span import Span, SpanData, valid_metadata
+from qorvexa.tracing import Recorder, SpanOptions, SpanScope, checked_kind, current_span
 
 logger = logging.getLogger("qorvexa")
 
@@ -107,8 +110,36 @@ class Client:
         options = SpanOptions(name, checked_kind(kind), agent, workflow, metadata)
         return SpanScope(options, self._recorder)
 
+    def capture(self, name: str, attributes: Mapping[str, object] | None = None) -> None:
+        """Record a point-in-time event in the current span; dropped outside any trace."""
+        if not self._enabled:
+            return
+        try:
+            context = current_context()
+            if context is None:
+                logger.debug("Qorvexa capture %r dropped: no active trace", name)
+                return
+            record = event_record(
+                name=name,
+                trace_id=context.trace_id,
+                span_id=context.span_id,
+                timestamp_ns=time.time_ns(),
+                attributes=valid_metadata(attributes or {}),
+            )
+            self._emit(record)
+        except Exception:  # telemetry must never break the application
+            logger.warning("Qorvexa could not record a captured event")
+
+    def current_span(self) -> Span | None:
+        """The active span in this context, or ``None`` outside any trace or when disabled."""
+        return current_span()
+
     def _on_span_end(self, data: SpanData) -> None:
-        """Receive each finished span. The transport (P1-6) enqueues it here."""
+        """Receive each finished span and emit it as a wire record. Errors are logged by Span."""
+        self._emit(span_record(data, environment=self._settings.environment))
+
+    def _emit(self, record: Record) -> None:
+        """Hand one wire record to delivery. The transport (P1-6) enqueues it here."""
 
     def flush(self, timeout: float = 5.0) -> bool:
         """Block until queued records are sent; return ``False`` if ``timeout`` expires first."""

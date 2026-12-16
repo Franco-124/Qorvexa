@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from types import TracebackType
 from typing import Any, ParamSpec, TypeVar, overload
 
-from qorvexa.context import SpanContext, attach, current_context, detach
+from qorvexa.context import SpanContext, attach, current_context, detach, reset_quietly
 from qorvexa.ids import new_span_id, new_trace_id, parse_traceparent
 from qorvexa.span import SPAN_KINDS, Span, SpanData
 
@@ -24,6 +24,18 @@ logger = logging.getLogger("qorvexa")
 
 P = ParamSpec("P")
 R = TypeVar("R")
+
+_ContextToken = contextvars.Token[SpanContext | None]
+_SpanToken = contextvars.Token["Span | None"]
+
+_active_span: contextvars.ContextVar[Span | None] = contextvars.ContextVar(
+    "qorvexa_active_span", default=None
+)
+
+
+def current_span() -> Span | None:
+    """The innermost open span recorded in this context, or ``None``."""
+    return _active_span.get()
 
 
 @dataclass(frozen=True)
@@ -86,14 +98,14 @@ class SpanScope:
     def __init__(self, options: SpanOptions, recorder: Recorder) -> None:
         self._options = options
         self._recorder = recorder
-        self._open: list[tuple[Span, contextvars.Token[SpanContext | None] | None]] = []
+        self._open: list[tuple[Span, tuple[_ContextToken, _SpanToken] | None]] = []
 
     def __enter__(self) -> Span:
         span = self._start()
-        token = None
+        tokens = None
         if self._recorder.recording:
-            token = attach(span.context)
-        self._open.append((span, token))
+            tokens = (attach(span.context), _active_span.set(span))
+        self._open.append((span, tokens))
         return span
 
     def __exit__(
@@ -104,9 +116,10 @@ class SpanScope:
     ) -> None:
         if not self._open:  # exit without a matching enter: nothing to close
             return
-        span, token = self._open.pop()
-        if token is not None:
-            detach(token)
+        span, tokens = self._open.pop()
+        if tokens is not None:
+            detach(tokens[0])
+            reset_quietly(_active_span, tokens[1])
         span.end(exc)
 
     async def __aenter__(self) -> Span:

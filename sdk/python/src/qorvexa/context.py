@@ -18,6 +18,7 @@ logger = logging.getLogger("qorvexa")
 
 P = ParamSpec("P")
 R = TypeVar("R")
+T = TypeVar("T")
 
 
 @dataclass(frozen=True)
@@ -57,13 +58,18 @@ def attach(ctx: SpanContext) -> contextvars.Token[SpanContext | None]:
 
 
 def detach(token: contextvars.Token[SpanContext | None]) -> None:
-    """Restore the context active before :func:`attach`. Never raises.
+    """Restore the context active before :func:`attach`. Never raises."""
+    reset_quietly(_current, token)
+
+
+def reset_quietly(var: contextvars.ContextVar[T], token: contextvars.Token[T]) -> None:
+    """Reset ``var`` to its value before ``token`` was issued. Never raises.
 
     A token from another context (for example a span ended in a different task than it started)
     cannot be reset; it is logged and ignored so telemetry never breaks the application.
     """
     try:
-        _current.reset(token)
+        var.reset(token)
     except (ValueError, RuntimeError):
         logger.debug("Qorvexa context token belongs to another context; ignored", exc_info=True)
 

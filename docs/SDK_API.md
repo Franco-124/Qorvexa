@@ -98,7 +98,7 @@ async def generate_response(context): ...
 | Method | Purpose |
 |---|---|
 | `set_metadata(**values)` | Add metadata (string, number, boolean or `None` values) |
-| `set_llm(provider, model)` | Mark the span as an LLM call; only valid for `kind="llm"` |
+| `set_llm(provider, model)` | Mark the span as an LLM call; only valid for `kind="llm"`. A `kind="llm"` span that ends without it is sent as `kind="custom"` (with a warning), since the wire format requires provider and model |
 | `set_usage(input_tokens=None, output_tokens=None, cached_input_tokens=None, cache_write_input_tokens=None, reasoning_tokens=None)` | Normalized usage for manual LLM instrumentation; unknown values stay `None` |
 | `set_reported_cost(amount, currency="USD")` | Cost reported by the provider |
 | `set_content(input=None, output=None)` | Content; ignored unless `capture_content=True` |
