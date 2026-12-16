@@ -1,11 +1,8 @@
-"""The :class:`Client`: configuration and lifecycle.
-
-The background transport (ADR 0009) is added in work unit P1-6; until then ``flush()`` and
-``close()`` have nothing to send and return immediately.
-"""
+"""The :class:`Client`: configuration, tracing entry points and delivery lifecycle."""
 
 from __future__ import annotations
 
+import functools
 import logging
 import time
 from collections.abc import Mapping
@@ -13,8 +10,10 @@ from collections.abc import Mapping
 from qorvexa.config import Settings, resolve_settings
 from qorvexa.context import current_context
 from qorvexa.records import Record, event_record, span_record
+from qorvexa.sender import HttpSender
 from qorvexa.span import Span, SpanData, valid_metadata
 from qorvexa.tracing import Recorder, SpanOptions, SpanScope, checked_kind, current_span
+from qorvexa.transport import Transport
 
 logger = logging.getLogger("qorvexa")
 
@@ -64,6 +63,10 @@ class Client:
             recording=self._enabled,
             capture_content=self._settings.capture_content,
             on_end=self._on_span_end,
+        )
+        api_key = self._settings.api_key
+        self._transport = (
+            _transport(self._settings, api_key) if self._enabled and api_key is not None else None
         )
 
     @property
@@ -139,14 +142,46 @@ class Client:
         self._emit(span_record(data, environment=self._settings.environment))
 
     def _emit(self, record: Record) -> None:
-        """Hand one wire record to delivery. The transport (P1-6) enqueues it here."""
+        """Hand one wire record to the background transport without blocking."""
+        if self._transport is not None:
+            self._transport.enqueue(record)
 
     def flush(self, timeout: float = 5.0) -> bool:
         """Block until queued records are sent; return ``False`` if ``timeout`` expires first."""
-        return True
+        if self._transport is None:
+            return True
+        try:
+            return self._transport.flush(timeout)
+        except Exception:  # telemetry must never break the application
+            logger.warning("Qorvexa flush failed")
+            return False
 
     def close(self, timeout: float = 5.0) -> None:
-        """Flush and stop the background worker. Safe to call more than once."""
+        """Flush and stop the background worker. Safe to call more than once.
+
+        Also runs at interpreter exit. Records sent after ``close()`` are dropped.
+        """
+        if self._transport is None:
+            return
+        try:
+            self._transport.close(timeout)
+        except Exception:  # telemetry must never break the application
+            logger.warning("Qorvexa close failed")
 
     def __repr__(self) -> str:
         return f"Client(endpoint={self._settings.endpoint!r}, enabled={self._enabled})"
+
+
+def _transport(settings: Settings, api_key: str) -> Transport:
+    sender_factory = functools.partial(
+        HttpSender,
+        endpoint=settings.endpoint,
+        api_key=api_key,
+        timeout=settings.timeout,
+    )
+    return Transport(
+        sender_factory,
+        batch_size=settings.batch_size,
+        flush_interval=settings.flush_interval,
+        max_queue_size=settings.max_queue_size,
+    )

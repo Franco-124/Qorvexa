@@ -5,16 +5,22 @@ record when the queue is full. One daemon thread, started on the first record, d
 into batches of up to ``batch_size`` records, sent when the batch is full, ``flush_interval``
 seconds after its first record, or at once while ``flush()`` or ``close()`` is waiting.
 
+All mutable state lives in a :class:`_Channel`. After ``os.fork`` the child gets a fresh channel
+(the parent keeps sending its own records) and starts its own worker on its first record.
 Retries arrive in P1-7: for now a batch that is not sent is dropped after the sender logs why.
 """
 
 from __future__ import annotations
 
+import atexit
 import contextlib
+import functools
 import logging
+import os
 import queue
 import threading
 import time
+import weakref
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -24,6 +30,7 @@ from qorvexa.sender import Delivery
 
 logger = logging.getLogger("qorvexa")
 
+EXIT_TIMEOUT = 5.0
 _WARN_INTERVAL = 60.0
 _WAKE: Record = {}  # identity-checked sentinel that wakes the worker; never sent
 
@@ -74,6 +81,11 @@ class Transport:
         self._closed = False
         self._last_overflow_warning: float | None = None
         self.dropped_queue_full = 0
+        reference = weakref.ref(self)
+        self._atexit_hook = functools.partial(_close_at_exit, reference)
+        atexit.register(self._atexit_hook)
+        if hasattr(os, "register_at_fork"):
+            os.register_at_fork(after_in_child=functools.partial(_reset_in_child, reference))
 
     def enqueue(self, record: Record) -> None:
         """Queue one record without blocking; drop it if the queue is full or after close."""
@@ -117,11 +129,12 @@ class Transport:
             with channel.lock:
                 channel.flush_waiters -= 1
 
-    def close(self, timeout: float = 5.0) -> None:
+    def close(self, timeout: float = EXIT_TIMEOUT) -> None:
         """Flush, then stop the worker. Records still queued after ``timeout`` may be lost."""
         if self._closed:
             return
         self._closed = True
+        atexit.unregister(self._atexit_hook)
         deadline = time.monotonic() + timeout
         channel = self._channel
         if not self.flush(timeout):
@@ -132,6 +145,10 @@ class Transport:
         channel.wake()
         if thread is not None:
             thread.join(max(0.0, deadline - time.monotonic()))
+
+    def _after_fork_in_child(self) -> None:
+        """Forget the parent's queue and worker; the child starts its own on its first record."""
+        self._channel = self._new_channel()
 
     def _new_channel(self) -> _Channel:
         return _Channel(queue.Queue(maxsize=self._max_queue_size))
@@ -232,3 +249,15 @@ def _close_quietly(sender: BatchSender) -> None:
         sender.close()
     except Exception:
         logger.debug("Qorvexa could not close the HTTP sender")
+
+
+def _close_at_exit(reference: weakref.ref[Transport]) -> None:
+    transport = reference()
+    if transport is not None:
+        transport.close(EXIT_TIMEOUT)
+
+
+def _reset_in_child(reference: weakref.ref[Transport]) -> None:
+    transport = reference()
+    if transport is not None:
+        transport._after_fork_in_child()

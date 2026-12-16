@@ -1,10 +1,12 @@
 """Client construction and lifecycle."""
 
 import logging
+import socket
 import threading
 
 import pytest
 
+from conftest import FakeIngest
 from qorvexa import Client, ConfigurationError
 
 
@@ -72,3 +74,44 @@ def test_repr_never_contains_api_key() -> None:
     client = Client(api_key="qvx_secret_value")
 
     assert "qvx_secret_value" not in repr(client)
+
+
+def test_spans_and_events_reach_the_ingest_api_on_flush(fake_ingest: FakeIngest) -> None:
+    client = Client(api_key="qvx_test", endpoint=fake_ingest.url)
+
+    with client.trace("run"), client.span("lookup", kind="tool"):
+        client.capture("cache.miss")
+
+    assert client.flush(timeout=5) is True
+    headers, body = fake_ingest.requests[0]
+    assert headers["Authorization"] == "Bearer qvx_test"
+    assert body["schema_version"] == 1
+    assert [(r["event_type"], r["name"]) for r in fake_ingest.records()] == [
+        ("event", "cache.miss"),
+        ("span", "lookup"),
+        ("span", "run"),
+    ]
+    client.close()
+
+
+def test_close_delivers_records_still_queued(fake_ingest: FakeIngest) -> None:
+    client = Client(api_key="qvx_test", endpoint=fake_ingest.url, flush_interval=60)
+
+    with client.trace("run"):
+        pass
+    client.close(timeout=5)
+
+    assert [r["name"] for r in fake_ingest.records()] == ["run"]
+
+
+def test_backend_down_never_raises_into_the_application() -> None:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    client = Client(api_key="qvx_test", endpoint=f"http://127.0.0.1:{port}", timeout=0.5)
+
+    with client.trace("run"):
+        pass
+
+    assert client.flush(timeout=5) is True
+    client.close()
