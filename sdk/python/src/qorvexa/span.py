@@ -139,17 +139,8 @@ class Span:
 
     def set_metadata(self, **values: object) -> None:
         """Add metadata; values must be strings, numbers, booleans or ``None``."""
-        if not self._writable("set_metadata"):
-            return
-        for key, value in values.items():
-            if not 1 <= len(key) <= MAX_METADATA_KEY_CHARS:
-                logger.warning("Qorvexa metadata key ignored: length must be 1-64 characters")
-            elif value is not None and not isinstance(value, (str, int, float, bool)):
-                logger.warning(
-                    "Qorvexa metadata %r ignored: unsupported type %s", key, type(value).__name__
-                )
-            else:
-                self._metadata[key] = value
+        if self._writable("set_metadata"):
+            self._metadata.update(valid_metadata(values))
 
     def set_llm(self, provider: str, model: str) -> None:
         """Record the provider and the model it reported. Only for ``kind="llm"``."""
@@ -230,15 +221,20 @@ class Span:
             logger.warning("Qorvexa could not record a finished span")
 
     def _freeze(self, duration_ns: int) -> SpanData:
-        llm = None
+        kind, llm = self._kind, None
         if self._llm is not None:
             llm = LlmInfo(*self._llm, usage=self._usage, reported_cost=self._reported_cost)
+        elif kind == "llm":  # the wire format requires provider and model for llm spans
+            logger.warning(
+                "Qorvexa llm span %r sent as kind='custom': set_llm() was not called", self._name
+            )
+            kind = "custom"
         return SpanData(
             event_id=new_event_id(),
             trace_id=self.trace_id,
             span_id=self.span_id,
             parent_span_id=self._parent_span_id,
-            kind=self._kind,
+            kind=kind,
             name=self._name,
             start_time_ns=self._start_time_ns,
             duration_ns=max(duration_ns, 0),
@@ -262,6 +258,21 @@ class Span:
 
     def __repr__(self) -> str:
         return f"Span(name={self._name!r}, kind={self._kind!r}, span_id={self.span_id!r})"
+
+
+def valid_metadata(values: Mapping[str, object]) -> dict[str, MetadataValue]:
+    """The entries of ``values`` allowed as metadata or event attributes; others are logged."""
+    accepted: dict[str, MetadataValue] = {}
+    for key, value in values.items():
+        if not 1 <= len(key) <= MAX_METADATA_KEY_CHARS:
+            logger.warning("Qorvexa metadata key ignored: length must be 1-64 characters")
+        elif value is not None and not isinstance(value, (str, int, float, bool)):
+            logger.warning(
+                "Qorvexa metadata %r ignored: unsupported type %s", key, type(value).__name__
+            )
+        else:
+            accepted[key] = value
+    return accepted
 
 
 def _is_token_count(value: object) -> bool:
