@@ -9,10 +9,11 @@ from importlib.metadata import version as _version
 from qorvexa.client import Client
 from qorvexa.context import wrap_context
 from qorvexa.errors import ConfigurationError
+from qorvexa.span import Span
 
 __version__: str = _version("qorvexa")
 
 # Library logging etiquette: emit nothing unless the application configures logging.
 logging.getLogger("qorvexa").addHandler(logging.NullHandler())
 
-__all__ = ["Client", "ConfigurationError", "__version__", "wrap_context"]
+__all__ = ["Client", "ConfigurationError", "Span", "__version__", "wrap_context"]
