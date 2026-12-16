@@ -33,15 +33,18 @@ Client(
     enabled: bool | None = None,         # QORVEXA_ENABLED, default True
     environment: str | None = None,      # QORVEXA_ENVIRONMENT, e.g. "production"
     capture_content: bool | None = None, # QORVEXA_CAPTURE_CONTENT, default False
-    flush_interval: float = 5.0,         # QORVEXA_FLUSH_INTERVAL, seconds
-    batch_size: int = 100,               # QORVEXA_BATCH_SIZE, 1-500
-    max_queue_size: int = 10_000,        # QORVEXA_MAX_QUEUE_SIZE
-    timeout: float = 5.0,                # QORVEXA_TIMEOUT, seconds per HTTP request
-    max_retries: int = 3,                # QORVEXA_MAX_RETRIES
+    flush_interval: float | None = None, # QORVEXA_FLUSH_INTERVAL, default 5.0 seconds, > 0
+    batch_size: int | None = None,       # QORVEXA_BATCH_SIZE, default 100, 1-500
+    max_queue_size: int | None = None,   # QORVEXA_MAX_QUEUE_SIZE, default 10_000, >= 1
+    timeout: float | None = None,        # QORVEXA_TIMEOUT, default 5.0 seconds per HTTP request, > 0
+    max_retries: int | None = None,      # QORVEXA_MAX_RETRIES, default 3, >= 0
 )
 ```
 
 - Explicit arguments override environment variables; environment variables override defaults.
+- An argument of `None` means "not given". Empty or blank environment variables count as unset.
+- Boolean variables accept `true`/`false`, `1`/`0`, `yes`/`no`, `on`/`off` (case-insensitive). `endpoint` must be an
+  `http://` or `https://` URL with a host; a trailing `/` is removed. Resolved values are available as `client.settings`.
 - Invalid configuration (for example `batch_size=0`) raises `qorvexa.ConfigurationError` **at construction** — the only
   exception the SDK ever raises, so misconfiguration is visible during startup instead of silently losing data.
 - Missing `api_key` with `enabled=True` logs one warning and disables the client.

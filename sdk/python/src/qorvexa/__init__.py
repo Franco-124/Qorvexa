@@ -3,8 +3,15 @@
 The public API is specified in ``docs/SDK_API.md``; it is added module by module during Phase 1.
 """
 
+import logging
 from importlib.metadata import version as _version
+
+from qorvexa.client import Client
+from qorvexa.errors import ConfigurationError
 
 __version__: str = _version("qorvexa")
 
-__all__ = ["__version__"]
+# Library logging etiquette: emit nothing unless the application configures logging.
+logging.getLogger("qorvexa").addHandler(logging.NullHandler())
+
+__all__ = ["Client", "ConfigurationError", "__version__"]
