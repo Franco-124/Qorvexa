@@ -7,8 +7,11 @@ The background transport (ADR 0009) is added in work unit P1-6; until then ``flu
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 
 from qorvexa.config import Settings, resolve_settings
+from qorvexa.span import SpanData
+from qorvexa.tracing import Recorder, SpanOptions, SpanScope, checked_kind
 
 logger = logging.getLogger("qorvexa")
 
@@ -54,6 +57,11 @@ class Client:
                 "Qorvexa telemetry is disabled: no API key. "
                 "Pass api_key to Client() or set QORVEXA_API_KEY."
             )
+        self._recorder = Recorder(
+            recording=self._enabled,
+            capture_content=self._settings.capture_content,
+            on_end=self._on_span_end,
+        )
 
     @property
     def settings(self) -> Settings:
@@ -64,6 +72,43 @@ class Client:
     def enabled(self) -> bool:
         """Whether telemetry is recorded and sent (``False`` when disabled or without API key)."""
         return self._enabled
+
+    def trace(
+        self,
+        name: str,
+        *,
+        agent: str | None = None,
+        workflow: str | None = None,
+        metadata: Mapping[str, object] | None = None,
+        traceparent: str | None = None,
+    ) -> SpanScope:
+        """Start a new trace (root span, ``kind="trace"``), even inside another trace.
+
+        ``agent`` and ``workflow`` are inherited by every child span. Pass a W3C ``traceparent``
+        from another process to continue its trace instead of starting a new one.
+        """
+        options = SpanOptions(name, "trace", agent, workflow, metadata, traceparent)
+        return SpanScope(options, self._recorder)
+
+    def span(
+        self,
+        name: str,
+        kind: str = "custom",
+        *,
+        agent: str | None = None,
+        workflow: str | None = None,
+        metadata: Mapping[str, object] | None = None,
+    ) -> SpanScope:
+        """Start a child of the current span; a context manager (sync or async) or a decorator.
+
+        ``kind`` is one of ``agent``, ``workflow``, ``llm``, ``tool``, ``retrieval``, ``custom``.
+        With no active trace, the span starts a new trace and becomes its root.
+        """
+        options = SpanOptions(name, checked_kind(kind), agent, workflow, metadata)
+        return SpanScope(options, self._recorder)
+
+    def _on_span_end(self, data: SpanData) -> None:
+        """Receive each finished span. The transport (P1-6) enqueues it here."""
 
     def flush(self, timeout: float = 5.0) -> bool:
         """Block until queued records are sent; return ``False`` if ``timeout`` expires first."""
