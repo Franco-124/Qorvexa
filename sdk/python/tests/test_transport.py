@@ -1,5 +1,6 @@
 """Background transport: bounded queue, batching, flush, close, atexit, fork (ADR 0009)."""
 
+import atexit
 import logging
 import threading
 import time
@@ -164,3 +165,37 @@ def test_sender_exception_drops_that_batch_and_worker_keeps_running() -> None:
     assert transport.flush(timeout=2) is True
     assert sender.sent() == [_record(2)]
     transport.close()
+
+
+def test_after_fork_child_discards_parent_queue_and_starts_a_fresh_worker() -> None:
+    gate = threading.Event()
+    senders = [FakeSender(gate), FakeSender()]
+    transport = _transport(senders[0], factory=lambda: senders.pop(0))
+    transport.enqueue(_record(1))
+    transport.enqueue(_record(2))
+
+    transport._after_fork_in_child()  # what os.register_at_fork runs in the child
+    child_sender = senders[0]
+    transport.enqueue(_record(3))
+
+    assert transport.flush(timeout=2) is True
+    assert child_sender.sent() == [_record(3)]
+    gate.set()
+    transport.close()
+
+
+def test_registers_an_atexit_close_and_removes_it_on_close(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    registered: list[Callable[[], None]] = []
+    monkeypatch.setattr(atexit, "register", registered.append)
+    monkeypatch.setattr(atexit, "unregister", registered.remove)
+    sender = FakeSender()
+    transport = _transport(sender)
+    transport.enqueue(_record(1))
+
+    assert len(registered) == 1
+    registered[0]()  # interpreter exit
+
+    assert sender.sent() == [_record(1)]
+    assert registered == []

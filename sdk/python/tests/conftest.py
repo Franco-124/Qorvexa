@@ -1,6 +1,11 @@
 """Shared fixtures for the SDK test suite."""
 
+import json
 import os
+import threading
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
@@ -11,3 +16,42 @@ def _isolate_qorvexa_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in list(os.environ):
         if name.startswith("QORVEXA_"):
             monkeypatch.delenv(name)
+
+
+@dataclass
+class FakeIngest:
+    """A local HTTP server standing in for ``POST /api/v1/events/batch``."""
+
+    url: str
+    requests: list[tuple[dict[str, str], dict[str, object]]] = field(default_factory=list)
+    status: int = 202
+
+    def records(self) -> list[dict[str, object]]:
+        return [r for _, body in self.requests for r in body["records"]]  # type: ignore[attr-defined]
+
+
+@pytest.fixture
+def fake_ingest() -> Iterator[FakeIngest]:
+    state = FakeIngest(url="")
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            state.requests.append((dict(self.headers), body))
+            reply = json.dumps({"accepted": len(body["records"]), "duplicates": 0, "rejected": []})
+            self.send_response(state.status)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(reply.encode())
+
+        def log_message(self, format: str, *args: object) -> None:
+            """Keep test output quiet."""
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    state.url = f"http://127.0.0.1:{server.server_address[1]}"
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield state
+    server.shutdown()
+    server.server_close()
+    thread.join()

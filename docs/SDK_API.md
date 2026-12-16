@@ -162,6 +162,11 @@ qx.close()   # on shutdown; also registered with atexit
 
 Short-lived processes should call `flush()` before exiting. Delivery is best-effort ([ARCHITECTURE.md §7.4](ARCHITECTURE.md#74-reliability-semantics)).
 
+- The worker thread starts with the first record, so a client that never records starts no thread.
+- A batch is sent when it holds `batch_size` records, `flush_interval` seconds after its first record, or at once
+  while `flush()` or `close()` is waiting.
+- `close()` waits up to `timeout` for queued records, then stops the worker; records emitted after `close()` are dropped.
+
 ## 8. Failure behavior
 
 | Situation | What the SDK does |
