@@ -59,6 +59,7 @@ qorvexa/
   config.py         Settings from arguments and QORVEXA_* environment variables
   context.py        contextvars: current trace, span, agent, workflow
   span.py           Span object, timing (monotonic clock), status, usage, metadata
+  records.py        Wire format v1: span and event records, batch envelope (EVENT_SCHEMA.md)
   ids.py            trace/span/event ID generation (W3C hex IDs, UUIDv7)
   transport.py      Background worker, bounded queue, batching, retries (ADR 0009)
   usage.py          Normalized usage model shared by adapters
