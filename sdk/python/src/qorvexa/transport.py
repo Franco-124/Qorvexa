@@ -7,7 +7,9 @@ seconds after its first record, or at once while ``flush()`` or ``close()`` is w
 
 All mutable state lives in a :class:`_Channel`. After ``os.fork`` the child gets a fresh channel
 (the parent keeps sending its own records) and starts its own worker on its first record.
-Retries arrive in P1-7: for now a batch that is not sent is dropped after the sender logs why.
+
+A batch the sender marks retryable is resent following the :class:`RetryPolicy`; the wait between
+attempts ends early when ``close()`` stops the worker, and the batch is then dropped and counted.
 """
 
 from __future__ import annotations
@@ -26,7 +28,9 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from qorvexa.records import Record
-from qorvexa.sender import SendResult
+from qorvexa.retry import RetryPolicy
+from qorvexa.sender import Delivery, SendResult
+from qorvexa.stats import ClientStats, Counters
 
 logger = logging.getLogger("qorvexa")
 
@@ -51,6 +55,7 @@ class _Channel:
     flush_waiters: int = 0
     stopping: bool = False
     thread: threading.Thread | None = None
+    stopped: threading.Event = field(default_factory=threading.Event)  # ends retry waits
     idle: threading.Condition = field(init=False)
 
     def __post_init__(self) -> None:
@@ -72,15 +77,17 @@ class Transport:
         batch_size: int,
         flush_interval: float,
         max_queue_size: int,
+        retry: RetryPolicy,
     ) -> None:
         self._sender_factory = sender_factory
         self._batch_size = batch_size
         self._flush_interval = flush_interval
         self._max_queue_size = max_queue_size
+        self._retry = retry
         self._channel = self._new_channel()
+        self._counters = Counters()
         self._closed = False
         self._last_overflow_warning: float | None = None
-        self.dropped_queue_full = 0
         reference = weakref.ref(self)
         self._atexit_hook = functools.partial(_close_at_exit, reference)
         atexit.register(self._atexit_hook)
@@ -100,6 +107,7 @@ class Transport:
                 warn = self._count_overflow()
             else:
                 channel.pending += 1
+                self._counters.add(queued=1)
                 self._ensure_worker(channel)
                 return
         if warn:
@@ -142,20 +150,29 @@ class Transport:
         with channel.lock:
             channel.stopping = True
             thread = channel.thread
+        channel.stopped.set()
         channel.wake()
         if thread is not None:
             thread.join(max(0.0, deadline - time.monotonic()))
 
+    def stats(self) -> ClientStats:
+        """A snapshot of the delivery counters."""
+        return self._counters.snapshot()
+
     def _after_fork_in_child(self) -> None:
-        """Forget the parent's queue and worker; the child starts its own on its first record."""
+        """Forget the parent's queue, worker and counts; the child starts on its first record.
+
+        Fresh counters also avoid inheriting a lock held by a parent thread at fork time.
+        """
         self._channel = self._new_channel()
+        self._counters = Counters()
 
     def _new_channel(self) -> _Channel:
         return _Channel(queue.Queue(maxsize=self._max_queue_size))
 
     def _count_overflow(self) -> bool:
         """Count a dropped record; return whether to warn (at most once per minute)."""
-        self.dropped_queue_full += 1
+        self._counters.add(dropped_queue_full=1)
         now = time.monotonic()
         last = self._last_overflow_warning
         if last is not None and now - last < _WARN_INTERVAL:
@@ -166,13 +183,22 @@ class Transport:
     def _ensure_worker(self, channel: _Channel) -> None:
         if channel.thread is None or not channel.thread.is_alive():
             channel.thread = threading.Thread(
-                target=_Worker(
-                    channel, self._sender_factory, self._batch_size, self._flush_interval
-                ).run,
+                target=_Worker(channel, self._sender_factory, self._delivery_options()).run,
                 name="qorvexa-transport",
                 daemon=True,
             )
             channel.thread.start()
+
+    def _delivery_options(self) -> _DeliveryOptions:
+        return _DeliveryOptions(self._batch_size, self._flush_interval, self._retry, self._counters)
+
+
+@dataclass(frozen=True)
+class _DeliveryOptions:
+    batch_size: int
+    flush_interval: float
+    retry: RetryPolicy
+    counters: Counters
 
 
 class _Worker:
@@ -182,13 +208,14 @@ class _Worker:
         self,
         channel: _Channel,
         sender_factory: Callable[[], BatchSender],
-        batch_size: int,
-        flush_interval: float,
+        options: _DeliveryOptions,
     ) -> None:
         self._channel = channel
         self._sender_factory = sender_factory
-        self._batch_size = batch_size
-        self._flush_interval = flush_interval
+        self._batch_size = options.batch_size
+        self._flush_interval = options.flush_interval
+        self._retry = options.retry
+        self._counters = options.counters
 
     def run(self) -> None:
         sender: BatchSender | None = None
@@ -235,13 +262,44 @@ class _Worker:
 
     def _deliver(self, sender: BatchSender, records: list[Record]) -> None:
         try:
-            sender.send(records)
+            self._record(*self._send_with_retries(sender, records), len(records))
         except Exception:
             logger.warning("Qorvexa dropped a batch of %d records: send failed", len(records))
+            self._counters.add(dropped_after_retries=len(records))
         channel = self._channel
         with channel.lock:
             channel.pending -= len(records)
             channel.idle.notify_all()
+
+    def _send_with_retries(
+        self, sender: BatchSender, records: list[Record]
+    ) -> tuple[SendResult, int]:
+        """Send until stored, refused, out of retries, or stopped while waiting to retry.
+
+        Returns the last result and the number of retries made.
+        """
+        retries = 0
+        while True:
+            result = sender.send(records)
+            if result.delivery is not Delivery.RETRY or retries >= self._retry.max_retries:
+                return result, retries
+            if self._channel.stopped.wait(self._retry.delay(retries, result.retry_after)):
+                return result, retries
+            retries += 1
+
+    def _record(self, result: SendResult, retries: int, count: int) -> None:
+        if result.delivery is Delivery.SENT:
+            rejected = min(result.rejected, count)  # a malformed result must not go negative
+            self._counters.add(sent=count - rejected, rejected=rejected)
+        elif result.delivery is Delivery.DROPPED:
+            self._counters.add(rejected=count)
+        else:
+            logger.warning(
+                "Qorvexa dropped a batch of %d records after %d retries",
+                count,
+                retries,
+            )
+            self._counters.add(dropped_after_retries=count)
 
 
 def _close_quietly(sender: BatchSender) -> None:

@@ -3,6 +3,7 @@
 import json
 import os
 import threading
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -25,6 +26,9 @@ class FakeIngest:
     url: str
     requests: list[tuple[dict[str, str], dict[str, object]]] = field(default_factory=list)
     status: int = 202
+    statuses: list[int] = field(default_factory=list)  # answered first, one per request
+    retry_after: str | None = None
+    delay: float = 0.0  # seconds to wait before answering, to provoke client timeouts
 
     def records(self) -> list[dict[str, object]]:
         return [r for _, body in self.requests for r in body["records"]]  # type: ignore[attr-defined]
@@ -38,18 +42,25 @@ def fake_ingest() -> Iterator[FakeIngest]:
         def do_POST(self) -> None:
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             state.requests.append((dict(self.headers), body))
+            status = state.statuses.pop(0) if state.statuses else state.status
             reply = json.dumps({"accepted": len(body["records"]), "duplicates": 0, "rejected": []})
-            self.send_response(state.status)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(reply.encode())
+            time.sleep(state.delay)
+            try:
+                self.send_response(status)
+                if state.retry_after is not None:
+                    self.send_header("Retry-After", state.retry_after)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(reply.encode())
+            except OSError:  # the client already gave up (timeout tests)
+                pass
 
         def log_message(self, format: str, *args: object) -> None:
             """Keep test output quiet."""
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     state.url = f"http://127.0.0.1:{server.server_address[1]}"
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)
     thread.start()
     yield state
     server.shutdown()
