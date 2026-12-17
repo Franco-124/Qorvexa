@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from qorvexa.records import Record
-from qorvexa.sender import Delivery
+from qorvexa.sender import SendResult
 
 logger = logging.getLogger("qorvexa")
 
@@ -36,7 +36,7 @@ _WAKE: Record = {}  # identity-checked sentinel that wakes the worker; never sen
 
 
 class BatchSender(Protocol):
-    def send(self, records: Sequence[Record]) -> Delivery: ...
+    def send(self, records: Sequence[Record]) -> SendResult: ...
 
     def close(self) -> None: ...
 

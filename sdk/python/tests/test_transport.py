@@ -9,7 +9,7 @@ from collections.abc import Callable, Sequence
 import pytest
 
 from qorvexa.records import Record
-from qorvexa.sender import Delivery
+from qorvexa.sender import Delivery, SendResult
 from qorvexa.transport import Transport
 
 
@@ -23,14 +23,14 @@ class FakeSender:
         self._gate = gate
         self.failures: list[Exception] = []  # raised by the next send() calls
 
-    def send(self, records: Sequence[Record]) -> Delivery:
+    def send(self, records: Sequence[Record]) -> SendResult:
         self.entered.set()
         if self._gate is not None:
             self._gate.wait(5)
         if self.failures:
             raise self.failures.pop()
         self.batches.append(list(records))
-        return Delivery.SENT
+        return SendResult(Delivery.SENT)
 
     def close(self) -> None:
         self.closed = True
