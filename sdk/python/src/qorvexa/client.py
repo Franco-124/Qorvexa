@@ -10,8 +10,10 @@ from collections.abc import Mapping
 from qorvexa.config import Settings, resolve_settings
 from qorvexa.context import current_context
 from qorvexa.records import Record, event_record, span_record
+from qorvexa.retry import RetryPolicy
 from qorvexa.sender import HttpSender
 from qorvexa.span import Span, SpanData, valid_metadata
+from qorvexa.stats import ClientStats
 from qorvexa.tracing import Recorder, SpanOptions, SpanScope, checked_kind, current_span
 from qorvexa.transport import Transport
 
@@ -168,6 +170,12 @@ class Client:
         except Exception:  # telemetry must never break the application
             logger.warning("Qorvexa close failed")
 
+    def stats(self) -> ClientStats:
+        """Delivery counters: queued, sent, dropped (queue full or after retries) and rejected."""
+        if self._transport is None:
+            return ClientStats()
+        return self._transport.stats()
+
     def __repr__(self) -> str:
         return f"Client(endpoint={self._settings.endpoint!r}, enabled={self._enabled})"
 
@@ -184,4 +192,5 @@ def _transport(settings: Settings, api_key: str) -> Transport:
         batch_size=settings.batch_size,
         flush_interval=settings.flush_interval,
         max_queue_size=settings.max_queue_size,
+        retry=RetryPolicy(max_retries=settings.max_retries),
     )

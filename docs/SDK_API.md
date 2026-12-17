@@ -166,12 +166,17 @@ Short-lived processes should call `flush()` before exiting. Delivery is best-eff
 - A batch is sent when it holds `batch_size` records, `flush_interval` seconds after its first record, or at once
   while `flush()` or `close()` is waiting.
 - `close()` waits up to `timeout` for queued records, then stops the worker; records emitted after `close()` are dropped.
+  A batch still waiting to be retried when `close()` gives up is dropped and counted in `dropped_after_retries`.
+- `stats()` returns a frozen snapshot of cumulative counts since the client was created (a forked child starts at zero).
+  Every queued record ends in exactly one of `sent` (stored, duplicates included), `rejected` (refused by the backend:
+  a `4xx` batch or a per-record validation error) or `dropped_after_retries`, unless it is still in flight;
+  `dropped_queue_full` counts records that never entered the queue.
 
 ## 8. Failure behavior
 
 | Situation | What the SDK does |
 |---|---|
-| Backend unreachable or `5xx` / `429` | Retries with exponential backoff and jitter up to `max_retries`, then drops the batch and counts it |
+| Backend unreachable, timeout, `5xx` or `429` | Resends the batch up to `max_retries` times. The wait before retry `n` (from 0) is uniform in `[0, min(30 s, 0.5 s × 2ⁿ)]` (full jitter); a `Retry-After` in seconds is a minimum wait, capped at 60 s. Then drops the batch and counts it |
 | `401` (bad or revoked key) | Logs an error once per minute, drops batches, keeps the application running |
 | Other `4xx` | Logs the reason, drops the batch, no retry |
 | Queue full | Drops the new record, counts it, warns at most once per minute |
