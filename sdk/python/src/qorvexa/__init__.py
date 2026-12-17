@@ -8,6 +8,7 @@ import logging
 from qorvexa.client import Client
 from qorvexa.context import wrap_context
 from qorvexa.errors import ConfigurationError
+from qorvexa.providers.openai import instrument_openai
 from qorvexa.records import SDK_VERSION
 from qorvexa.span import Span
 from qorvexa.stats import ClientStats
@@ -17,4 +18,12 @@ __version__: str = SDK_VERSION
 # Library logging etiquette: emit nothing unless the application configures logging.
 logging.getLogger("qorvexa").addHandler(logging.NullHandler())
 
-__all__ = ["Client", "ClientStats", "ConfigurationError", "Span", "__version__", "wrap_context"]
+__all__ = [
+    "Client",
+    "ClientStats",
+    "ConfigurationError",
+    "Span",
+    "__version__",
+    "instrument_openai",
+    "wrap_context",
+]

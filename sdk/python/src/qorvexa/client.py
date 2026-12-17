@@ -14,7 +14,14 @@ from qorvexa.retry import RetryPolicy
 from qorvexa.sender import HttpSender
 from qorvexa.span import Span, SpanData, valid_metadata
 from qorvexa.stats import ClientStats
-from qorvexa.tracing import Recorder, SpanOptions, SpanScope, checked_kind, current_span
+from qorvexa.tracing import (
+    Recorder,
+    SpanOptions,
+    SpanScope,
+    checked_kind,
+    current_span,
+    start_span,
+)
 from qorvexa.transport import Transport
 
 logger = logging.getLogger("qorvexa")
@@ -135,6 +142,10 @@ class Client:
     def current_span(self) -> Span | None:
         """The active span in this context, or ``None`` outside any trace or when disabled."""
         return current_span()
+
+    def _open_span(self, name: str, kind: str) -> Span:
+        """Open a span that is not made current: the leaf span of an instrumented provider call."""
+        return start_span(SpanOptions(name, kind), self._recorder)
 
     def _start_transport(self) -> Transport | None:
         """Build the background delivery pipeline; overridden by in-memory test clients."""
