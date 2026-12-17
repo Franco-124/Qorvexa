@@ -10,10 +10,22 @@ from __future__ import annotations
 
 import functools
 import logging
+from types import TracebackType
 from typing import Any, TypeVar
 
 from qorvexa.client import Client
-from qorvexa.providers._common import CallSpec, jsonable, load_provider, record_llm, wrap_create
+from qorvexa.providers._common import (
+    INSTRUMENTED_MARKER,
+    CallObserver,
+    CallSpec,
+    end_span,
+    jsonable,
+    load_provider,
+    observe_safely,
+    open_call,
+    record_llm,
+    wrap_create,
+)
 from qorvexa.span import Span
 from qorvexa.usage import anthropic_usage
 
@@ -36,9 +48,10 @@ _USAGE_FIELDS = (
 def instrument_anthropic(client: C, qx: Client) -> C:
     """Instrument ``client`` (an ``Anthropic`` or ``AsyncAnthropic``) and return it.
 
-    ``messages.create`` becomes an ``anthropic.messages`` span, child of the current span,
-    streaming included. Nothing happens when ``qx`` is disabled, ``anthropic`` is not installed or
-    unsupported, or ``client`` is not an Anthropic client; those cases are logged, never raised.
+    ``messages.create`` and ``messages.stream`` become ``anthropic.messages`` spans, children of
+    the current span, streaming included. Nothing happens when ``qx`` is disabled, ``anthropic``
+    is not installed or unsupported, or ``client`` is not an Anthropic client; those cases are
+    logged, never raised.
     """
     anthropic = load_provider(qx, PROVIDER, MINIMUM_VERSION, BELOW_MAJOR)
     if anthropic is None:
@@ -51,6 +64,7 @@ def instrument_anthropic(client: C, qx: Client) -> C:
         observers = functools.partial(_MessageObserver, capture=qx.settings.capture_content)
         spec = CallSpec("anthropic.messages", PROVIDER, observers, qx)
         wrap_create(client.messages, spec, is_async)
+        _wrap_stream(client.messages, spec, anthropic.AnthropicError)
     except Exception:  # telemetry must never break the application
         logger.warning("Qorvexa could not instrument the Anthropic client")
     return client
@@ -107,3 +121,99 @@ def _message_input(kwargs: dict[str, Any]) -> object:
     if system is None:
         return messages
     return {"system": jsonable(system), "messages": messages}
+
+
+def _wrap_stream(resource: Any, spec: CallSpec, provider_error: type[Exception]) -> None:  # noqa: ANN401
+    """Replace ``resource.stream`` so each stream manager it returns records one span."""
+    original = resource.stream
+    if getattr(original, INSTRUMENTED_MARKER, False):
+        return
+
+    @functools.wraps(original)
+    def stream(*args: Any, **kwargs: Any) -> _StreamManager:  # noqa: ANN401
+        return _StreamManager(original(*args, **kwargs), spec, kwargs, provider_error)
+
+    setattr(stream, INSTRUMENTED_MARKER, True)
+    resource.stream = stream
+
+
+class _StreamManager:
+    """Wraps a (sync or async) ``MessageStreamManager``; the span covers the ``with`` block.
+
+    The span opens when the block is entered, reads ``current_message_snapshot`` (the SDK's
+    public accumulated message) when it exits, and is an error only for provider errors.
+    """
+
+    def __init__(
+        self,
+        manager: Any,  # noqa: ANN401
+        spec: CallSpec,
+        kwargs: dict[str, Any],
+        provider_error: type[Exception],
+    ) -> None:
+        self._manager = manager
+        self._spec = spec
+        self._kwargs = kwargs
+        self._provider_error = provider_error
+        self._opened: tuple[Span, CallObserver] | None = None
+        self._stream: Any = None
+
+    def __enter__(self) -> Any:  # noqa: ANN401
+        self._opened = open_call(self._spec, self._kwargs)
+        try:
+            self._stream = self._manager.__enter__()
+        except BaseException as exc:
+            self._end(exc)
+            raise
+        return self._stream
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        try:
+            self._manager.__exit__(exc_type, exc, tb)
+        finally:
+            self._end(exc)
+
+    async def __aenter__(self) -> Any:  # noqa: ANN401
+        self._opened = open_call(self._spec, self._kwargs)
+        try:
+            self._stream = await self._manager.__aenter__()
+        except BaseException as exc:
+            self._end(exc)
+            raise
+        return self._stream
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        try:
+            await self._manager.__aexit__(exc_type, exc, tb)
+        finally:
+            self._end(exc)
+
+    def __getattr__(self, name: str) -> Any:  # noqa: ANN401
+        return getattr(self._manager, name)
+
+    def _end(self, exc: BaseException | None) -> None:
+        if self._opened is None:
+            return
+        span, observer = self._opened
+        self._opened = None
+        if self._stream is not None:
+            observe_safely(observer, span, _snapshot(self._stream))
+        end_span(observer, span, exc if isinstance(exc, self._provider_error) else None)
+
+
+def _snapshot(stream: Any) -> object:  # noqa: ANN401
+    """The message accumulated so far, or ``None`` when no event arrived."""
+    try:
+        return stream.current_message_snapshot
+    except Exception:  # the SDK asserts a snapshot exists
+        return None

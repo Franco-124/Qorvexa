@@ -166,3 +166,69 @@ def test_non_anthropic_object_is_returned_unchanged(caplog: pytest.LogCaptureFix
 
     assert instrument_anthropic(thing, RecordingClient()) is thing
     assert "not an Anthropic client" in caplog.text
+
+
+def test_stream_helper_records_the_final_message_when_the_block_exits() -> None:
+    qx = RecordingClient(capture_content=True)
+    client = instrument_anthropic(_sync(reply("anthropic/message_stream.sse")), qx)
+
+    with client.messages.stream(model=MODEL, max_tokens=256, messages=MESSAGES) as stream:
+        text = "".join(stream.text_stream)
+        assert llm_spans(qx) == []  # still open inside the block
+        final = stream.get_final_message()
+
+    assert text == "Your order shipped yesterday."
+    assert final.usage.cache_read_input_tokens == 750
+    (span,) = llm_spans(qx)
+    assert span["name"] == "anthropic.messages"
+    assert span["status"] == "success"
+    assert span["llm"]["model"] == REPORTED_MODEL  # type: ignore[index]
+    assert span["llm"]["usage"] == CACHE_USAGE  # type: ignore[index]
+    assert span["content"]["output"] == [  # type: ignore[index]
+        {"type": "text", "text": "Your order shipped yesterday."}
+    ]
+
+
+def test_async_stream_helper_is_recorded() -> None:
+    qx = RecordingClient()
+    client = instrument_anthropic(_async(reply("anthropic/message_stream.sse")), qx)
+
+    async def read() -> str:
+        async with client.messages.stream(model=MODEL, max_tokens=256, messages=MESSAGES) as stream:
+            return await stream.get_final_text()
+
+    assert asyncio.run(read()) == "Your order shipped yesterday."
+    (span,) = llm_spans(qx)
+    assert span["llm"]["usage"] == CACHE_USAGE  # type: ignore[index]
+
+
+def test_stream_helper_request_error_propagates_and_marks_the_span() -> None:
+    qx = RecordingClient()
+    client = instrument_anthropic(_sync(bad_request), qx)
+
+    with (
+        pytest.raises(anthropic.BadRequestError),
+        client.messages.stream(model=MODEL, max_tokens=256, messages=MESSAGES),
+    ):
+        pass
+
+    (span,) = llm_spans(qx)
+    assert span["status"] == "error"
+    assert span["llm"]["model"] == MODEL  # type: ignore[index]
+
+
+def test_application_error_inside_the_block_is_not_a_provider_error() -> None:
+    qx = RecordingClient()
+    client = instrument_anthropic(_sync(reply("anthropic/message_stream.sse")), qx)
+
+    def read_then_fail() -> None:
+        with client.messages.stream(model=MODEL, max_tokens=256, messages=MESSAGES) as stream:
+            stream.until_done()
+            raise KeyError("app bug")
+
+    with pytest.raises(KeyError):
+        read_then_fail()
+
+    (span,) = llm_spans(qx)
+    assert span["status"] == "success"
+    assert span["llm"]["usage"] == CACHE_USAGE  # type: ignore[index]
