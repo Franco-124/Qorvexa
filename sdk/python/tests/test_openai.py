@@ -5,6 +5,7 @@ through ``httpx2.MockTransport`` so the real ``openai`` SDK parses them.
 """
 
 import asyncio
+import json
 from collections.abc import Callable
 from pathlib import Path
 
@@ -319,3 +320,89 @@ def test_failed_response_stream_marks_the_span_as_error() -> None:
     assert span["status"] == "error"
     assert span["error"] == {"type": "server_error", "message": "The model failed to respond."}
     assert span["llm"]["usage"] is None  # type: ignore[index]
+
+
+def test_content_is_captured_only_with_capture_content() -> None:
+    qx = RecordingClient(capture_content=True)
+    client = instrument_openai(_sync(_reply("chat_completion.json")), qx)
+
+    client.chat.completions.create(model="gpt-4.1-mini", messages=MESSAGES)
+
+    (span,) = _llm_spans(qx)
+    content = span["content"]
+    assert content["input"] == MESSAGES  # type: ignore[index]
+    (message,) = content["output"]  # type: ignore[index]
+    assert message["role"] == "assistant"
+    assert message["content"] == "Your order shipped yesterday."
+
+
+def test_streamed_chat_content_is_the_joined_text() -> None:
+    qx = RecordingClient(capture_content=True)
+    client = instrument_openai(_sync(_reply("chat_completion_stream.sse")), qx)
+
+    list(client.chat.completions.create(model="gpt-4.1-mini", messages=MESSAGES, stream=True))
+
+    (span,) = _llm_spans(qx)
+    assert span["content"] == {
+        "input": MESSAGES,
+        "output": [{"role": "assistant", "content": "Your order shipped yesterday."}],
+    }
+
+
+@pytest.mark.parametrize("fixture", ["response.json", "response_stream.sse"])
+def test_response_content_is_input_and_output_items(fixture: str) -> None:
+    qx = RecordingClient(capture_content=True)
+    client = instrument_openai(_sync(_reply(fixture)), qx)
+
+    stream = fixture.endswith(".sse")
+    result = client.responses.create(
+        model="gpt-4.1-mini", input="Hi", instructions="Be brief.", stream=stream
+    )
+    if stream:
+        list(result)
+
+    (span,) = _llm_spans(qx)
+    content = span["content"]
+    assert content["input"] == {"instructions": "Be brief.", "input": "Hi"}  # type: ignore[index]
+    (item,) = content["output"]  # type: ignore[index]
+    assert item["content"][0]["text"] == "Your order shipped yesterday."
+
+
+def test_content_input_never_consumes_caller_iterables_and_survives_errors() -> None:
+    qx = RecordingClient(capture_content=True)
+    client = instrument_openai(_sync(_error), qx)
+
+    with pytest.raises(openai.BadRequestError):
+        client.chat.completions.create(model="gpt-4.1-mini", messages=iter(MESSAGES))
+
+    (span,) = _llm_spans(qx)
+    assert span["content"] == {"input": "<list_iterator>", "output": None}
+
+
+def test_provider_objects_in_input_are_recorded_as_json() -> None:
+    qx = RecordingClient(capture_content=True)
+    client = instrument_openai(_sync(_reply("chat_completion.json")), qx)
+    previous = client.chat.completions.create(model="gpt-4.1-mini", messages=MESSAGES)
+    qx.clear()
+
+    client.chat.completions.create(
+        model="gpt-4.1-mini",
+        messages=[*MESSAGES, previous.choices[0].message],  # type: ignore[list-item]
+    )
+
+    (span,) = _llm_spans(qx)
+    assert span["content"]["input"][1]["content"] == "Your order shipped yesterday."  # type: ignore[index]
+    json.dumps(span)
+
+
+def test_unreadable_request_content_never_breaks_the_call(monkeypatch: pytest.MonkeyPatch) -> None:
+    qx = RecordingClient(capture_content=True)
+    client = instrument_openai(_sync(_reply("chat_completion.json")), qx)
+
+    def broken(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("qorvexa.providers.openai.jsonable", broken)
+    response = client.chat.completions.create(model="gpt-4.1-mini", messages=MESSAGES)
+
+    assert response.model == REPORTED_MODEL
