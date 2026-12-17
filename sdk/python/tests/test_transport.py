@@ -275,7 +275,8 @@ def test_retry_after_delays_the_next_attempt() -> None:
 
 def test_close_interrupts_the_backoff_and_drops_the_batch() -> None:
     sender = FakeSender()
-    sender.results = [RETRY]
+    # Retry-After is a minimum wait, so jitter cannot make the backoff shorter than close()
+    sender.results = [SendResult(Delivery.RETRY, retry_after=60)]
     slow = RetryPolicy(max_retries=5, base_delay=60, max_delay=60)
     transport = _transport(sender, flush_interval=0.01, retry=slow)
     transport.enqueue(_record(1))
