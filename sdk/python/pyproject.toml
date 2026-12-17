@@ -31,6 +31,7 @@ Issues = "https://github.com/Franco-124/Qorvexa/issues"
 
 [dependency-groups]
 dev = [
+    "anthropic>=2.0,<3",
     "mypy>=1.15",
     "openai>=3.0,<4",
     "pytest>=8.3",
