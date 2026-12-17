@@ -141,6 +141,7 @@ async_anthropic = instrument_anthropic(AsyncAnthropic(), qx)
   `stream_options={"include_usage": True}`), usage is recorded as unknown and cost as unavailable.
 - Content (messages, outputs) is attached only with `capture_content=True`.
 - Supported provider SDK versions are pinned in tests; an unsupported version logs a warning and leaves the client uninstrumented.
+  Supported today: `openai>=3.0,<4`.
 
 ## 5. Events
 
