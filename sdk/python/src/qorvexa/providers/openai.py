@@ -15,6 +15,8 @@ from typing import Any, TypeVar
 from qorvexa.client import Client
 from qorvexa.providers._common import (
     INSTRUMENTED_MARKER,
+    AsyncInstrumentedStream,
+    InstrumentedStream,
     Observer,
     observe_safely,
     record_llm,
@@ -103,14 +105,16 @@ def _sync_wrapper(
     original: Callable[..., Any], name: str, observer: Observer, qx: Client
 ) -> Callable[..., Any]:
     def create(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
-        span = None if kwargs.get("stream") is True else _open(qx, name, kwargs)
-        if span is None:  # streams pass through unrecorded for now
+        span = _open(qx, name, kwargs)
+        if span is None:
             return original(*args, **kwargs)
         try:
             result = original(*args, **kwargs)
         except BaseException as exc:
             span.end(exc)
             raise
+        if kwargs.get("stream") is True:
+            return InstrumentedStream[Any](result, span, observer)
         observe_safely(observer, span, result)
         span.end()
         return result
@@ -122,14 +126,16 @@ def _async_wrapper(
     original: Callable[..., Any], name: str, observer: Observer, qx: Client
 ) -> Callable[..., Any]:
     async def create(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
-        span = None if kwargs.get("stream") is True else _open(qx, name, kwargs)
-        if span is None:  # streams pass through unrecorded for now
+        span = _open(qx, name, kwargs)
+        if span is None:
             return await original(*args, **kwargs)
         try:
             result = await original(*args, **kwargs)
         except BaseException as exc:
             span.end(exc)
             raise
+        if kwargs.get("stream") is True:
+            return AsyncInstrumentedStream[Any](result, span, observer)
         observe_safely(observer, span, result)
         span.end()
         return result

@@ -104,6 +104,69 @@ def test_async_chat_completion_is_recorded() -> None:
     assert span["llm"]["usage"] == FULL_USAGE  # type: ignore[index]
 
 
+def test_stream_is_passed_through_and_span_ends_when_exhausted() -> None:
+    qx = RecordingClient()
+    client = instrument_openai(_sync(_reply("chat_completion_stream.sse")), qx)
+
+    stream = client.chat.completions.create(
+        model="gpt-4.1-mini",
+        messages=MESSAGES,
+        stream=True,
+        stream_options={"include_usage": True},
+    )
+    assert _llm_spans(qx) == []  # still open while the app reads the stream
+    text = "".join(c.choices[0].delta.content or "" for c in stream if c.choices)
+
+    assert text == "Your order shipped yesterday."
+    (span,) = _llm_spans(qx)
+    assert span["llm"]["model"] == REPORTED_MODEL  # type: ignore[index]
+    assert span["llm"]["usage"] == FULL_USAGE  # type: ignore[index]
+
+
+def test_stream_without_include_usage_records_usage_as_unknown() -> None:
+    qx = RecordingClient()
+    client = instrument_openai(_sync(_reply("chat_completion_stream_no_usage.sse")), qx)
+
+    with client.chat.completions.create(
+        model="gpt-4.1-mini", messages=MESSAGES, stream=True
+    ) as stream:
+        chunks = list(stream)
+
+    assert len(chunks) == 4
+    (span,) = _llm_spans(qx)
+    assert span["status"] == "success"
+    assert span["llm"]["usage"] is None  # type: ignore[index]
+
+
+def test_closing_a_stream_early_ends_the_span_once() -> None:
+    qx = RecordingClient()
+    client = instrument_openai(_sync(_reply("chat_completion_stream.sse")), qx)
+
+    stream = client.chat.completions.create(model="gpt-4.1-mini", messages=MESSAGES, stream=True)
+    next(stream)
+    stream.close()
+    stream.close()
+
+    assert len(_llm_spans(qx)) == 1
+    assert stream.response.is_closed  # other attributes still reach the provider's stream
+
+
+def test_async_stream_is_recorded_when_exhausted() -> None:
+    qx = RecordingClient()
+    client = instrument_openai(_async(_reply("chat_completion_stream.sse")), qx)
+
+    async def read() -> int:
+        stream = await client.chat.completions.create(
+            model="gpt-4.1-mini", messages=MESSAGES, stream=True
+        )
+        async with stream:
+            return len([chunk async for chunk in stream])
+
+    assert asyncio.run(read()) == 5
+    (span,) = _llm_spans(qx)
+    assert span["llm"]["usage"] == FULL_USAGE  # type: ignore[index]
+
+
 def test_provider_error_propagates_and_span_records_requested_model() -> None:
     qx = RecordingClient()
     client = instrument_openai(_sync(_error), qx)
