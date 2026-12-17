@@ -66,10 +66,7 @@ class Client:
             capture_content=self._settings.capture_content,
             on_end=self._on_span_end,
         )
-        api_key = self._settings.api_key
-        self._transport = (
-            _transport(self._settings, api_key) if self._enabled and api_key is not None else None
-        )
+        self._transport = self._start_transport() if self._enabled else None
 
     @property
     def settings(self) -> Settings:
@@ -138,6 +135,11 @@ class Client:
     def current_span(self) -> Span | None:
         """The active span in this context, or ``None`` outside any trace or when disabled."""
         return current_span()
+
+    def _start_transport(self) -> Transport | None:
+        """Build the background delivery pipeline; overridden by in-memory test clients."""
+        api_key = self._settings.api_key
+        return None if api_key is None else _transport(self._settings, api_key)
 
     def _on_span_end(self, data: SpanData) -> None:
         """Receive each finished span and emit it as a wire record. Errors are logged by Span."""
