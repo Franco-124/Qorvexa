@@ -142,9 +142,11 @@ async_anthropic = instrument_anthropic(AsyncAnthropic(), qx)
 - Content (messages, outputs) is attached only with `capture_content=True`. OpenAI Chat Completions record the
   request `messages` and the returned messages (a stream records the joined text of each choice); the Responses
   API records `input` (with `instructions`, when given) and the `output` items. Values that are not JSON, such
-  as generators or files, are recorded as a `"<type>"` placeholder and never read.
+  as generators or files, are recorded as a `"<type>"` placeholder and never read. Anthropic Messages record
+  `messages` (with `system`, when given) and the returned content blocks; a stream records the joined text of
+  each block.
 - Supported provider SDK versions are pinned in tests; an unsupported version logs a warning and leaves the client uninstrumented.
-  Supported today: `openai>=3.0,<4`.
+  Supported today: `openai>=3.0,<4` and `anthropic>=2.0,<3`.
 - A stream's span ends when the stream is exhausted, closed or left through `with`; a stream abandoned
   without closing it is never recorded.
 

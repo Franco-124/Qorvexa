@@ -8,6 +8,7 @@ import logging
 from qorvexa.client import Client
 from qorvexa.context import wrap_context
 from qorvexa.errors import ConfigurationError
+from qorvexa.providers.anthropic import instrument_anthropic
 from qorvexa.providers.openai import instrument_openai
 from qorvexa.records import SDK_VERSION
 from qorvexa.span import Span
@@ -24,6 +25,7 @@ __all__ = [
     "ConfigurationError",
     "Span",
     "__version__",
+    "instrument_anthropic",
     "instrument_openai",
     "wrap_context",
 ]
