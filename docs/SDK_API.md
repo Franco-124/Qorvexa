@@ -148,7 +148,9 @@ async_anthropic = instrument_anthropic(AsyncAnthropic(), qx)
 - Supported provider SDK versions are pinned in tests; an unsupported version logs a warning and leaves the client uninstrumented.
   Supported today: `openai>=3.0,<4` and `anthropic>=2.0,<3`.
 - A stream's span ends when the stream is exhausted, closed or left through `with`; a stream abandoned
-  without closing it is never recorded.
+  without closing it is never recorded. Anthropic's `messages.stream()` records its span over the `with` block and
+  reads the final message when the block exits; an exception raised by your own code inside the block does
+  not mark the span as failed.
 
 ## 5. Events
 
