@@ -2,6 +2,7 @@
 
 import json
 import logging
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -95,7 +96,7 @@ def test_unauthorized_is_logged_at_most_once_per_minute(
     caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     now = [1000.0]
-    monkeypatch.setattr(sender_module.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(sender_module, "time", SimpleNamespace(monotonic=lambda: now[0]))
     sender = _sender(_reply(401))
 
     with caplog.at_level(logging.WARNING, logger="qorvexa"):
