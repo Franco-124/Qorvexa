@@ -248,3 +248,74 @@ def test_telemetry_failure_never_breaks_the_call(monkeypatch: pytest.MonkeyPatch
     assert response.model == REPORTED_MODEL
     (span,) = _llm_spans(qx)
     assert span["status"] == "success"
+
+
+RESPONSES_USAGE = {**FULL_USAGE, "reasoning_tokens": 64}
+
+
+def test_response_becomes_llm_span_and_is_unchanged() -> None:
+    qx = RecordingClient()
+    plain = _sync(_reply("response.json")).responses.create(model="gpt-4.1-mini", input="Hi")
+    client = instrument_openai(_sync(_reply("response.json")), qx)
+
+    with qx.trace("support") as root:
+        response = client.responses.create(model="gpt-4.1-mini", input="Hi")
+
+    assert response.model_dump() == plain.model_dump()
+    (span,) = _llm_spans(qx)
+    assert span["name"] == "openai.responses"
+    assert span["parent_span_id"] == root.span_id
+    assert span["status"] == "success"
+    assert span["llm"]["model"] == REPORTED_MODEL  # type: ignore[index]
+    assert span["llm"]["usage"] == RESPONSES_USAGE  # type: ignore[index]
+
+
+def test_async_response_is_recorded() -> None:
+    qx = RecordingClient()
+    client = instrument_openai(_async(_reply("response.json")), qx)
+
+    response = asyncio.run(client.responses.create(model="gpt-4.1-mini", input="Hi"))
+
+    assert response.output_text == "Your order shipped yesterday."
+    (span,) = _llm_spans(qx)
+    assert span["llm"]["usage"] == RESPONSES_USAGE  # type: ignore[index]
+
+
+def test_response_stream_reads_usage_from_the_completed_event() -> None:
+    qx = RecordingClient()
+    client = instrument_openai(_sync(_reply("response_stream.sse")), qx)
+
+    stream = client.responses.create(model="gpt-4.1-mini", input="Hi", stream=True)
+    types = [event.type for event in stream]
+
+    assert types[-1] == "response.completed"
+    (span,) = _llm_spans(qx)
+    assert span["status"] == "success"
+    assert span["llm"]["model"] == REPORTED_MODEL  # type: ignore[index]
+    assert span["llm"]["usage"] == RESPONSES_USAGE  # type: ignore[index]
+
+
+def test_async_response_stream_is_recorded() -> None:
+    qx = RecordingClient()
+    client = instrument_openai(_async(_reply("response_stream.sse")), qx)
+
+    async def read() -> int:
+        stream = await client.responses.create(model="gpt-4.1-mini", input="Hi", stream=True)
+        return len([event async for event in stream])
+
+    assert asyncio.run(read()) == 4
+    (span,) = _llm_spans(qx)
+    assert span["llm"]["usage"] == RESPONSES_USAGE  # type: ignore[index]
+
+
+def test_failed_response_stream_marks_the_span_as_error() -> None:
+    qx = RecordingClient()
+    client = instrument_openai(_sync(_reply("response_stream_failed.sse")), qx)
+
+    events = list(client.responses.create(model="gpt-4.1-mini", input="Hi", stream=True))
+
+    assert events[-1].type == "response.failed"
+    (span,) = _llm_spans(qx)
+    assert span["status"] == "error"
+    assert span["error"] == {"type": "server_error", "message": "The model failed to respond."}
+    assert span["llm"]["usage"] is None  # type: ignore[index]

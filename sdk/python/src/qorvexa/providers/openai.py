@@ -39,9 +39,10 @@ BELOW_MAJOR = 4
 def instrument_openai(client: C, qx: Client) -> C:
     """Instrument ``client`` (an ``OpenAI`` or ``AsyncOpenAI``) and return it.
 
-    ``chat.completions.create`` becomes an ``openai.chat.completions`` span, child of the current
-    span. Nothing happens when ``qx`` is disabled, ``openai`` is not installed or unsupported,
-    or ``client`` is not an OpenAI client; those cases are logged, never raised.
+    ``chat.completions.create`` and ``responses.create`` become ``openai.chat.completions`` and
+    ``openai.responses`` spans, children of the current span. Nothing happens when ``qx`` is
+    disabled, ``openai`` is not installed or unsupported, or ``client`` is not an OpenAI client;
+    those cases are logged, never raised.
     """
     if not qx.enabled:
         return client
@@ -63,6 +64,8 @@ def instrument_openai(client: C, qx: Client) -> C:
         is_async = isinstance(client, openai.AsyncOpenAI)
         chat = client.chat.completions
         _wrap_create(chat, "openai.chat.completions", _observe_chat, qx, is_async=is_async)
+        responses = client.responses
+        _wrap_create(responses, "openai.responses", _observe_response, qx, is_async=is_async)
     except Exception:  # telemetry must never break the application
         logger.warning("Qorvexa could not instrument the OpenAI client")
     return client
@@ -72,6 +75,22 @@ def _observe_chat(span: Span, result: object) -> None:
     """Read a ChatCompletion or a ChatCompletionChunk; chunks carry usage only at the end."""
     usage = getattr(result, "usage", None)
     record_llm(span, PROVIDER, getattr(result, "model", None), openai_usage(usage))
+
+
+def _observe_response(span: Span, result: object) -> None:
+    """Read a Response, or the Response carried by a stream event (final usage on the last)."""
+    response = getattr(result, "response", result)
+    usage = getattr(response, "usage", None)
+    record_llm(span, PROVIDER, getattr(response, "model", None), openai_usage(usage))
+    error = getattr(response, "error", None)
+    if error is not None:
+        code = getattr(error, "code", None)
+        span.set_error(code if isinstance(code, str) and code else "ResponseError", _message(error))
+
+
+def _message(error: object) -> str | None:
+    message = getattr(error, "message", None)
+    return message if isinstance(message, str) else None
 
 
 def _wrap_create(
