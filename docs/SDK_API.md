@@ -139,7 +139,10 @@ async_anthropic = instrument_anthropic(AsyncAnthropic(), qx)
 - The provider's return value is passed through untouched; streams are wrapped in a pass-through iterator and the span ends when the stream is exhausted or closed.
 - Request arguments are **never modified**. If a stream does not report usage (OpenAI without
   `stream_options={"include_usage": True}`), usage is recorded as unknown and cost as unavailable.
-- Content (messages, outputs) is attached only with `capture_content=True`.
+- Content (messages, outputs) is attached only with `capture_content=True`. OpenAI Chat Completions record the
+  request `messages` and the returned messages (a stream records the joined text of each choice); the Responses
+  API records `input` (with `instructions`, when given) and the `output` items. Values that are not JSON, such
+  as generators or files, are recorded as a `"<type>"` placeholder and never read.
 - Supported provider SDK versions are pinned in tests; an unsupported version logs a warning and leaves the client uninstrumented.
   Supported today: `openai>=3.0,<4`.
 - A stream's span ends when the stream is exhausted, closed or left through `with`; a stream abandoned

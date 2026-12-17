@@ -16,8 +16,11 @@ from qorvexa.client import Client
 from qorvexa.providers._common import (
     INSTRUMENTED_MARKER,
     AsyncInstrumentedStream,
+    CallObserver,
     InstrumentedStream,
-    Observer,
+    ObserverFactory,
+    end_span,
+    jsonable,
     observe_safely,
     record_llm,
     requested_model,
@@ -62,30 +65,84 @@ def instrument_openai(client: C, qx: Client) -> C:
         return client
     try:
         is_async = isinstance(client, openai.AsyncOpenAI)
-        chat = client.chat.completions
-        _wrap_create(chat, "openai.chat.completions", _observe_chat, qx, is_async=is_async)
-        responses = client.responses
-        _wrap_create(responses, "openai.responses", _observe_response, qx, is_async=is_async)
+        capture = qx.settings.capture_content
+        chat = functools.partial(_ChatObserver, capture=capture)
+        responses = functools.partial(_ResponseObserver, capture=capture)
+        _wrap_create(client.chat.completions, "openai.chat.completions", chat, qx, is_async)
+        _wrap_create(client.responses, "openai.responses", responses, qx, is_async)
     except Exception:  # telemetry must never break the application
         logger.warning("Qorvexa could not instrument the OpenAI client")
     return client
 
 
-def _observe_chat(span: Span, result: object) -> None:
-    """Read a ChatCompletion or a ChatCompletionChunk; chunks carry usage only at the end."""
-    usage = getattr(result, "usage", None)
-    record_llm(span, PROVIDER, getattr(result, "model", None), openai_usage(usage))
+class _ChatObserver:
+    """Reads ChatCompletions and chunks; chunks carry usage only at the end of the stream."""
+
+    def __init__(self, kwargs: dict[str, Any], *, capture: bool) -> None:
+        self._capture = capture
+        self._input = jsonable(kwargs.get("messages")) if capture else None
+        self._messages: list[object] = []
+        self._deltas: dict[int, list[str]] = {}
+
+    def observe(self, span: Span, result: object) -> None:
+        usage = openai_usage(getattr(result, "usage", None))
+        record_llm(span, PROVIDER, getattr(result, "model", None), usage)
+        if self._capture:
+            for choice in getattr(result, "choices", None) or []:
+                self._read_choice(choice)
+
+    def _read_choice(self, choice: object) -> None:
+        message = getattr(choice, "message", None)
+        if message is not None:
+            self._messages.append(jsonable(message))
+        delta = getattr(getattr(choice, "delta", None), "content", None)
+        if isinstance(delta, str):
+            self._deltas.setdefault(getattr(choice, "index", 0), []).append(delta)
+
+    def finish(self, span: Span) -> None:
+        if not self._capture:
+            return
+        streamed = [
+            {"role": "assistant", "content": "".join(parts)}
+            for _, parts in sorted(self._deltas.items())
+        ]
+        output = self._messages or streamed or None
+        span.set_content(input=self._input, output=output)
 
 
-def _observe_response(span: Span, result: object) -> None:
-    """Read a Response, or the Response carried by a stream event (final usage on the last)."""
-    response = getattr(result, "response", result)
-    usage = getattr(response, "usage", None)
-    record_llm(span, PROVIDER, getattr(response, "model", None), openai_usage(usage))
-    error = getattr(response, "error", None)
-    if error is not None:
-        code = getattr(error, "code", None)
-        span.set_error(code if isinstance(code, str) and code else "ResponseError", _message(error))
+class _ResponseObserver:
+    """Reads a Response, or the Response carried by stream events (usage on the last one)."""
+
+    def __init__(self, kwargs: dict[str, Any], *, capture: bool) -> None:
+        self._capture = capture
+        self._input = _response_input(kwargs) if capture else None
+        self._output: object = None
+
+    def observe(self, span: Span, result: object) -> None:
+        response = getattr(result, "response", result)
+        usage = openai_usage(getattr(response, "usage", None))
+        record_llm(span, PROVIDER, getattr(response, "model", None), usage)
+        error = getattr(response, "error", None)
+        if error is not None:
+            code = getattr(error, "code", None)
+            span.set_error(
+                code if isinstance(code, str) and code else "ResponseError", _message(error)
+            )
+        output = getattr(response, "output", None)
+        if self._capture and isinstance(output, list) and output:
+            self._output = jsonable(output)
+
+    def finish(self, span: Span) -> None:
+        if self._capture:
+            span.set_content(input=self._input, output=self._output)
+
+
+def _response_input(kwargs: dict[str, Any]) -> object:
+    content = jsonable(kwargs.get("input"))
+    instructions = kwargs.get("instructions")
+    if isinstance(instructions, str):
+        return {"instructions": instructions, "input": content}
+    return content
 
 
 def _message(error: object) -> str | None:
@@ -96,67 +153,71 @@ def _message(error: object) -> str | None:
 def _wrap_create(
     resource: Any,  # noqa: ANN401
     name: str,
-    observer: Observer,
+    observers: ObserverFactory,
     qx: Client,
-    *,
     is_async: bool,
 ) -> None:
     original = resource.create
     if getattr(original, INSTRUMENTED_MARKER, False):
         return
     wrapper = _async_wrapper if is_async else _sync_wrapper
-    instrumented = functools.wraps(original)(wrapper(original, name, observer, qx))
+    instrumented = functools.wraps(original)(wrapper(original, name, observers, qx))
     setattr(instrumented, INSTRUMENTED_MARKER, True)
     resource.create = instrumented
 
 
-def _open(qx: Client, name: str, kwargs: dict[str, Any]) -> Span | None:
+def _open(
+    qx: Client, name: str, observers: ObserverFactory, kwargs: dict[str, Any]
+) -> tuple[Span, CallObserver] | None:
     try:
+        observer = observers(kwargs)
         span = qx._open_span(name, "llm")
         span.set_llm(PROVIDER, requested_model(kwargs))
-        return span
+        return span, observer
     except Exception:  # telemetry must never break the application
         logger.warning("Qorvexa could not start an OpenAI span; continuing without it")
         return None
 
 
 def _sync_wrapper(
-    original: Callable[..., Any], name: str, observer: Observer, qx: Client
+    original: Callable[..., Any], name: str, observers: ObserverFactory, qx: Client
 ) -> Callable[..., Any]:
     def create(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
-        span = _open(qx, name, kwargs)
-        if span is None:
+        opened = _open(qx, name, observers, kwargs)
+        if opened is None:
             return original(*args, **kwargs)
+        span, observer = opened
         try:
             result = original(*args, **kwargs)
         except BaseException as exc:
-            span.end(exc)
+            end_span(observer, span, exc)
             raise
         if kwargs.get("stream") is True:
             return InstrumentedStream[Any](result, span, observer)
         observe_safely(observer, span, result)
-        span.end()
+        end_span(observer, span)
         return result
 
     return create
 
 
 def _async_wrapper(
-    original: Callable[..., Any], name: str, observer: Observer, qx: Client
+    original: Callable[..., Any], name: str, observers: ObserverFactory, qx: Client
 ) -> Callable[..., Any]:
     async def create(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
-        span = _open(qx, name, kwargs)
-        if span is None:
+        opened = _open(qx, name, observers, kwargs)
+        if opened is None:
             return await original(*args, **kwargs)
+        span, observer = opened
         try:
             result = await original(*args, **kwargs)
         except BaseException as exc:
-            span.end(exc)
+            end_span(observer, span, exc)
             raise
         if kwargs.get("stream") is True:
             return AsyncInstrumentedStream[Any](result, span, observer)
         observe_safely(observer, span, result)
-        span.end()
+        end_span(observer, span)
         return result
 
     return create
