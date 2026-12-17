@@ -9,22 +9,15 @@ from __future__ import annotations
 
 import functools
 import logging
-from collections.abc import Callable
 from typing import Any, TypeVar
 
 from qorvexa.client import Client
 from qorvexa.providers._common import (
-    INSTRUMENTED_MARKER,
-    AsyncInstrumentedStream,
-    CallObserver,
-    InstrumentedStream,
-    ObserverFactory,
-    end_span,
+    CallSpec,
     jsonable,
-    observe_safely,
+    load_provider,
     record_llm,
-    requested_model,
-    supported_version,
+    wrap_create,
 )
 from qorvexa.span import Span
 from qorvexa.usage import openai_usage
@@ -47,18 +40,8 @@ def instrument_openai(client: C, qx: Client) -> C:
     disabled, ``openai`` is not installed or unsupported, or ``client`` is not an OpenAI client;
     those cases are logged, never raised.
     """
-    if not qx.enabled:
-        return client
-    try:
-        import openai
-    except ImportError:
-        logger.warning("Qorvexa cannot instrument OpenAI: the openai package is not installed")
-        return client
-    if not supported_version(openai.__version__, MINIMUM_VERSION, BELOW_MAJOR):
-        logger.warning(
-            "Qorvexa: openai %s is not supported (need >=3.0,<4); client not instrumented",
-            openai.__version__,
-        )
+    openai = load_provider(qx, PROVIDER, MINIMUM_VERSION, BELOW_MAJOR)
+    if openai is None:
         return client
     if not isinstance(client, (openai.OpenAI, openai.AsyncOpenAI)):
         logger.warning("Qorvexa: %s is not an OpenAI client; not instrumented", type(client))
@@ -68,8 +51,14 @@ def instrument_openai(client: C, qx: Client) -> C:
         capture = qx.settings.capture_content
         chat = functools.partial(_ChatObserver, capture=capture)
         responses = functools.partial(_ResponseObserver, capture=capture)
-        _wrap_create(client.chat.completions, "openai.chat.completions", chat, qx, is_async)
-        _wrap_create(client.responses, "openai.responses", responses, qx, is_async)
+        wrap_create(
+            client.chat.completions,
+            CallSpec("openai.chat.completions", PROVIDER, chat, qx),
+            is_async,
+        )
+        wrap_create(
+            client.responses, CallSpec("openai.responses", PROVIDER, responses, qx), is_async
+        )
     except Exception:  # telemetry must never break the application
         logger.warning("Qorvexa could not instrument the OpenAI client")
     return client
@@ -148,76 +137,3 @@ def _response_input(kwargs: dict[str, Any]) -> object:
 def _message(error: object) -> str | None:
     message = getattr(error, "message", None)
     return message if isinstance(message, str) else None
-
-
-def _wrap_create(
-    resource: Any,  # noqa: ANN401
-    name: str,
-    observers: ObserverFactory,
-    qx: Client,
-    is_async: bool,
-) -> None:
-    original = resource.create
-    if getattr(original, INSTRUMENTED_MARKER, False):
-        return
-    wrapper = _async_wrapper if is_async else _sync_wrapper
-    instrumented = functools.wraps(original)(wrapper(original, name, observers, qx))
-    setattr(instrumented, INSTRUMENTED_MARKER, True)
-    resource.create = instrumented
-
-
-def _open(
-    qx: Client, name: str, observers: ObserverFactory, kwargs: dict[str, Any]
-) -> tuple[Span, CallObserver] | None:
-    try:
-        observer = observers(kwargs)
-        span = qx._open_span(name, "llm")
-        span.set_llm(PROVIDER, requested_model(kwargs))
-        return span, observer
-    except Exception:  # telemetry must never break the application
-        logger.warning("Qorvexa could not start an OpenAI span; continuing without it")
-        return None
-
-
-def _sync_wrapper(
-    original: Callable[..., Any], name: str, observers: ObserverFactory, qx: Client
-) -> Callable[..., Any]:
-    def create(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
-        opened = _open(qx, name, observers, kwargs)
-        if opened is None:
-            return original(*args, **kwargs)
-        span, observer = opened
-        try:
-            result = original(*args, **kwargs)
-        except BaseException as exc:
-            end_span(observer, span, exc)
-            raise
-        if kwargs.get("stream") is True:
-            return InstrumentedStream[Any](result, span, observer)
-        observe_safely(observer, span, result)
-        end_span(observer, span)
-        return result
-
-    return create
-
-
-def _async_wrapper(
-    original: Callable[..., Any], name: str, observers: ObserverFactory, qx: Client
-) -> Callable[..., Any]:
-    async def create(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
-        opened = _open(qx, name, observers, kwargs)
-        if opened is None:
-            return await original(*args, **kwargs)
-        span, observer = opened
-        try:
-            result = await original(*args, **kwargs)
-        except BaseException as exc:
-            end_span(observer, span, exc)
-            raise
-        if kwargs.get("stream") is True:
-            return AsyncInstrumentedStream[Any](result, span, observer)
-        observe_safely(observer, span, result)
-        end_span(observer, span)
-        return result
-
-    return create
