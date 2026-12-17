@@ -107,6 +107,12 @@ async def generate_response(context): ...
 
 Calling a method that does not apply (for example `set_usage` on a `tool` span) logs a warning and is ignored.
 
+To record a provider's raw usage report by hand, normalize it first with `qorvexa.usage`:
+`openai_usage(raw)` (Chat Completions and Responses) and `anthropic_usage(raw)` (Messages) accept the provider SDK's
+`usage` object or a plain dict and return a `Usage` (or `None` when nothing is reported), following
+[EVENT_SCHEMA.md §2.3](EVENT_SCHEMA.md#23-provider-normalization). Then call
+`span.set_usage(**dataclasses.asdict(usage))`.
+
 ### 3.4 Errors in your code
 
 An exception leaving a span marks it `status="error"` with `error.type` (exception class) and a truncated message, then
@@ -191,9 +197,13 @@ from qorvexa.testing import RecordingClient
 def test_agent_emits_llm_span():
     qx = RecordingClient()               # same API as Client, keeps records in memory, no network
     run_agent(qx)
-    llm = [r for r in qx.records if r["kind"] == "llm"]
+    llm = [r for r in qx.records if r.get("kind") == "llm"]
     assert llm and llm[0]["llm"]["usage"]["input_tokens"] is not None
 ```
+
+`RecordingClient(enabled=True, environment=None, capture_content=False)` needs no API key, starts no thread and ignores
+`QORVEXA_*` variables for `enabled`. `records` holds span and event records, as sent on the wire, in the order they
+finished; `clear()` empties it.
 
 ## 10. Logging
 
