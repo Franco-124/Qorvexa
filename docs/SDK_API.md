@@ -142,6 +142,8 @@ async_anthropic = instrument_anthropic(AsyncAnthropic(), qx)
 - Content (messages, outputs) is attached only with `capture_content=True`.
 - Supported provider SDK versions are pinned in tests; an unsupported version logs a warning and leaves the client uninstrumented.
   Supported today: `openai>=3.0,<4`.
+- A stream's span ends when the stream is exhausted, closed or left through `with`; a stream abandoned
+  without closing it is never recorded.
 
 ## 5. Events
 
