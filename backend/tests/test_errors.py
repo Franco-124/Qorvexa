@@ -1,9 +1,13 @@
+import re
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, Field
 
 from app.core.errors import ApiError, ErrorCode
+
+ULID = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}")
 
 
 class Item(BaseModel):
@@ -20,7 +24,30 @@ def app(app: FastAPI) -> FastAPI:
     async def conflict() -> None:
         raise ApiError(ErrorCode.CONFLICT, "Slug already in use.")
 
+    @app.get("/test/crash")
+    async def crash() -> None:
+        raise RuntimeError("secret internal detail")
+
     return app
+
+
+def test_responses_carry_a_generated_ulid_request_id(client: TestClient) -> None:
+    response = client.get("/health")
+
+    assert ULID.fullmatch(response.headers["X-Request-ID"])
+
+
+def test_a_valid_client_request_id_is_echoed(client: TestClient) -> None:
+    response = client.get("/health", headers={"X-Request-ID": "client-id.42"})
+
+    assert response.headers["X-Request-ID"] == "client-id.42"
+
+
+@pytest.mark.parametrize("incoming", ["has space", "x" * 129, "line\tbreak", ""])
+def test_an_invalid_client_request_id_is_replaced(client: TestClient, incoming: str) -> None:
+    response = client.get("/health", headers={"X-Request-ID": incoming})
+
+    assert ULID.fullmatch(response.headers["X-Request-ID"])
 
 
 def test_unknown_route_returns_not_found_shape(client: TestClient) -> None:
@@ -29,7 +56,7 @@ def test_unknown_route_returns_not_found_shape(client: TestClient) -> None:
     assert response.status_code == 404
     body = response.json()
     assert body["error"] == {"code": "not_found", "message": "Not Found", "details": []}
-    assert "request_id" in body
+    assert body["request_id"] == response.headers["X-Request-ID"]
 
 
 def test_api_error_maps_code_to_status(client: TestClient) -> None:
@@ -65,3 +92,20 @@ def test_method_not_allowed_keeps_contract_shape(client: TestClient) -> None:
     assert response.status_code == 405
     assert response.json()["error"]["code"] == "bad_request"
     assert response.headers["Allow"] == "GET"
+
+
+def test_unhandled_exception_is_internal_error_without_details(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    response = client.get("/test/crash")
+
+    assert response.status_code == 500
+    body = response.json()
+    assert body["error"] == {
+        "code": "internal_error",
+        "message": "Internal server error.",
+        "details": [],
+    }
+    assert body["request_id"] == response.headers["X-Request-ID"]
+    assert "secret internal detail" not in response.text
+    assert any(record.getMessage() == "unhandled_error" for record in caplog.records)
