@@ -219,8 +219,8 @@ The backend makes **no outbound network calls**: no telemetry, update checks or 
 
 | Area | Target | How it is measured |
 |---|---|---|
-| SDK overhead per span | < 50 µs on the calling thread | Micro-benchmark in SDK tests |
-| SDK memory | Bounded by `max_queue_size` records | Queue saturation test |
+| SDK overhead per span | < 50 µs on the calling thread | Micro-benchmark: `sdk/python/tests/test_overhead.py` |
+| SDK memory | Bounded by `max_queue_size` records | Queue saturation test: `sdk/python/tests/test_failure_isolation.py` |
 | Ingestion | ≥ 1 000 spans/s on a 2-vCPU host | Load test in Phase 5 |
 | Dashboard queries | P95 < 1 s for 24 h on 1 M spans | Seeded benchmark in Phase 5 |
 

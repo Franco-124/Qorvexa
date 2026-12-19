@@ -2,6 +2,7 @@
 
 import json
 import os
+import socket
 import threading
 import time
 from collections.abc import Iterator
@@ -66,3 +67,12 @@ def fake_ingest() -> Iterator[FakeIngest]:
     server.shutdown()
     server.server_close()
     thread.join()
+
+
+@pytest.fixture
+def unreachable_endpoint() -> str:
+    """An endpoint on a free local port where nothing listens: connections are refused."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    return f"http://127.0.0.1:{port}"
