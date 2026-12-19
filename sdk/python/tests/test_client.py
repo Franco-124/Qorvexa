@@ -1,7 +1,6 @@
 """Client construction and lifecycle."""
 
 import logging
-import socket
 import threading
 
 import pytest
@@ -104,11 +103,8 @@ def test_close_delivers_records_still_queued(fake_ingest: FakeIngest) -> None:
     assert [r["name"] for r in fake_ingest.records()] == ["run"]
 
 
-def test_backend_down_never_raises_into_the_application() -> None:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-    client = Client(api_key="qvx_test", endpoint=f"http://127.0.0.1:{port}", timeout=0.5)
+def test_backend_down_never_raises_into_the_application(unreachable_endpoint: str) -> None:
+    client = Client(api_key="qvx_test", endpoint=unreachable_endpoint, timeout=0.5)
 
     with client.trace("run"):
         pass
