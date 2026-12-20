@@ -33,7 +33,7 @@ async def _user(connection: AsyncConnection, email: str = "admin@example.com") -
         connection,
         "users",
         email=email,
-        password_hash="not-a-real-hash",  # noqa: S106 - placeholder, never verified
+        password_hash="not-a-real-hash",
         is_admin=True,
         password_changed_at=NOW,
     )
@@ -75,7 +75,10 @@ async def test_sessions_are_deleted_with_their_user(connection: AsyncConnection)
 
     await connection.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
 
-    assert await connection.scalar(text("SELECT count(*) FROM sessions")) == 0
+    remaining = await connection.scalar(
+        text("SELECT count(*) FROM sessions WHERE user_id = :id"), {"id": user_id}
+    )
+    assert remaining == 0
 
 
 async def test_session_token_hash_must_be_a_sha256_digest(connection: AsyncConnection) -> None:

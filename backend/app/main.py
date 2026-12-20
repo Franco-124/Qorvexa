@@ -5,9 +5,10 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.auth.router import router as auth_router
 from app.core import health
 from app.core.config import Settings
-from app.core.database import create_engine
+from app.core.database import create_engine, create_session_factory
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
@@ -36,9 +37,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
         lifespan=lifespan,
     )
+    app.state.settings = settings
     app.state.engine = engine
+    app.state.session_factory = create_session_factory(engine)
     register_error_handlers(app)
     app.add_middleware(RequestContextMiddleware)
     app.include_router(health.public_router)
     app.include_router(health.api_router, prefix=API_PREFIX)
+    app.include_router(auth_router, prefix=API_PREFIX)
     return app

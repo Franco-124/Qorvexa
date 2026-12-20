@@ -1,11 +1,12 @@
 """SQL for the auth tables. Every function runs inside the caller's transaction."""
 
+import uuid
 from datetime import datetime
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.models import User
+from app.auth.models import AdminSession, User
 from app.core.ids import uuid7
 
 # Serializes concurrent bootstraps (two replicas starting at once). Arbitrary, stable value.
@@ -36,3 +37,32 @@ async def create_admin(
     session.add(user)
     await session.flush()
     return user
+
+
+async def find_user_by_email(session: AsyncSession, email: str) -> User | None:
+    # ``email`` is citext, so the comparison ignores case.
+    return await session.scalar(select(User).where(User.email == email))
+
+
+async def create_session(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    token_hash: bytes,
+    now: datetime,
+    expires_at: datetime,
+) -> AdminSession:
+    row = AdminSession(
+        id=uuid7(),
+        user_id=user_id,
+        token_hash=token_hash,
+        created_at=now,
+        last_seen_at=now,
+        expires_at=expires_at,
+    )
+    session.add(row)
+    await session.flush()
+    return row
+
+
+async def record_login(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> None:
+    await session.execute(update(User).where(User.id == user_id).values(last_login_at=now))
