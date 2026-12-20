@@ -26,6 +26,8 @@ DEFAULT_WORKSPACE_ID = "00000000-0000-7000-8000-000000000001"
 NOW = sa.text("now()")
 SHA256_BYTES = 32
 
+PRICE = sa.Numeric(18, 9)
+
 
 def _id() -> sa.Column[Any]:
     return sa.Column("id", sa.Uuid(), primary_key=True)
@@ -42,6 +44,7 @@ def upgrade() -> None:
     op.execute("CREATE EXTENSION IF NOT EXISTS btree_gist")
     _create_access_tables()
     _create_tenancy_tables()
+    _create_pricing_tables()
 
 
 def _create_access_tables() -> None:
@@ -129,6 +132,67 @@ def _create_tenancy_tables() -> None:
         sa.CheckConstraint(
             f"octet_length(secret_hash) = {SHA256_BYTES}", name="ck_api_keys_secret_hash_sha256"
         ),
+    )
+
+
+def _create_pricing_tables() -> None:
+    op.create_table(
+        "pricing_catalog_versions",
+        sa.Column("version", sa.String(32), primary_key=True),
+        sa.Column("source", sa.String(256), nullable=False),
+        sa.Column("record_count", sa.Integer(), nullable=False),
+        _timestamp("loaded_at"),
+        sa.CheckConstraint("record_count >= 0", name="ck_pricing_catalog_versions_count"),
+    )
+    op.create_table(
+        "pricing_records",
+        _id(),
+        sa.Column("provider", sa.String(64), nullable=False),
+        sa.Column("model", sa.String(128), nullable=False),
+        sa.Column(
+            "aliases", postgresql.ARRAY(sa.Text()), nullable=False, server_default=sa.text("'{}'")
+        ),
+        sa.Column("input_per_mtok", PRICE, nullable=False),
+        sa.Column("output_per_mtok", PRICE, nullable=False),
+        sa.Column("cached_input_per_mtok", PRICE, nullable=True),
+        sa.Column("cache_write_per_mtok", PRICE, nullable=True),
+        sa.Column("currency", sa.CHAR(3), nullable=False, server_default="USD"),
+        _timestamp("effective_from", now=False),
+        _timestamp("effective_to", nullable=True),
+        sa.Column("source", sa.String(256), nullable=False),
+        sa.Column(
+            "catalog_version",
+            sa.String(32),
+            sa.ForeignKey("pricing_catalog_versions.version"),
+            nullable=True,
+        ),
+        sa.Column("created_by", sa.Uuid(), sa.ForeignKey("users.id"), nullable=True),
+        _timestamp("created_at"),
+        sa.CheckConstraint(
+            "effective_to IS NULL OR effective_to > effective_from",
+            name="ck_pricing_records_effective_range",
+        ),
+        sa.CheckConstraint(
+            "input_per_mtok >= 0 AND output_per_mtok >= 0 "
+            "AND coalesce(cached_input_per_mtok, 0) >= 0 "
+            "AND coalesce(cache_write_per_mtok, 0) >= 0",
+            name="ck_pricing_records_prices_non_negative",
+        ),
+        postgresql.ExcludeConstraint(
+            ("provider", "="),
+            ("model", "="),
+            (sa.text("tstzrange(effective_from, effective_to)"), "&&"),
+            using="gist",
+            name="ex_pricing_records_no_overlap",
+        ),
+    )
+    op.create_index(
+        "ix_pricing_records_lookup",
+        "pricing_records",
+        ["provider", "model", sa.text("effective_from DESC")],
+    )
+    op.create_index(
+        "ix_pricing_records_aliases", "pricing_records", ["aliases"], postgresql_using="gin"
     )
 
 

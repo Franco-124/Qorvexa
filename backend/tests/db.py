@@ -3,14 +3,14 @@
 import asyncio
 import os
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
 from alembic.config import Config
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import AsyncConnection, create_async_engine
 
 TEST_DATABASE_URL = os.environ.get("QORVEXA_TEST_DATABASE_URL")
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -43,3 +43,11 @@ def alembic_config(database_url: str) -> Config:
     config = Config(BACKEND_DIR / "alembic.ini")
     config.attributes["database_url"] = database_url
     return config
+
+
+async def insert_row(connection: AsyncConnection, table: str, values: Mapping[str, object]) -> None:
+    """Insert one row. ``table`` and the column names come from the test, never from input."""
+    columns = ", ".join(values)
+    placeholders = ", ".join(f":{name}" for name in values)
+    statement = f"INSERT INTO {table} ({columns}) VALUES ({placeholders})"  # noqa: S608
+    await connection.execute(text(statement), dict(values))

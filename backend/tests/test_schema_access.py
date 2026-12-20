@@ -9,6 +9,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from tests.db import insert_row
+
 pytestmark = pytest.mark.anyio
 
 SHA256 = hashlib.sha256(b"test").digest()
@@ -17,12 +19,7 @@ NOW = datetime(2026, 12, 20, tzinfo=UTC)
 
 async def _insert(connection: AsyncConnection, table: str, **values: object) -> uuid.UUID:
     values.setdefault("id", uuid.uuid4())
-    columns = ", ".join(values)
-    placeholders = ", ".join(f":{name}" for name in values)
-    await connection.execute(
-        text(f"INSERT INTO {table} ({columns}) VALUES ({placeholders})"),  # noqa: S608
-        values,
-    )
+    await insert_row(connection, table, values)
     return uuid.UUID(str(values["id"]))
 
 
