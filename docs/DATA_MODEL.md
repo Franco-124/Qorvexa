@@ -20,6 +20,7 @@
 | Tenancy | Every telemetry primary key starts with `project_id`. Every repository function takes `project_id` as a required argument. |
 | Secrets | Only hashes: `password_hash` (Argon2id), `token_hash` and `secret_hash` (SHA-256, `bytea`). |
 | Extensions | `citext` (case-insensitive email), `btree_gist` (non-overlapping price ranges). Both ship with the official image. |
+| Constraint names | Explicit and stable: `ck_<table>_<rule>`, `uq_<table>_<columns>`, `fk_<table>_<target>`, `ex_<table>_<rule>`. Tests and error handling refer to them. |
 
 ## 2. Access
 
@@ -55,7 +56,7 @@ Expired and revoked sessions are deleted by the retention job.
 
 | Column | Type | Notes |
 |---|---|---|
-| `id` | `uuid` PK | The first migration inserts the default workspace |
+| `id` | `uuid` PK | The first migration inserts the default workspace, `00000000-0000-7000-8000-000000000001` on every installation |
 | `name` | `varchar(120)` | `Default` |
 | `created_at` | `timestamptz` | |
 
@@ -248,6 +249,8 @@ Retention is configurable per project and globally; `0` disables it.
 | `spans` | GIN (`metadata` `jsonb_path_ops`) | Metadata filters |
 | `span_events` | (`project_id`, `trace_id`) | Trace detail |
 | `api_keys` | UNIQUE (`prefix`) | Key lookup |
+| `api_keys` | (`project_id`) | Key list, revoke all keys of a project |
+| `sessions` | UNIQUE (`token_hash`); (`user_id`) | Session lookup; revoke all sessions on password change |
 | `pricing_records` | (`provider`, `model`, `effective_from` DESC); GIN (`aliases`) | Price lookup |
 
 Every analytics query filters by `project_id` and a time range, so all hot indexes lead with those columns.
