@@ -49,7 +49,8 @@ Every non-2xx response has the same shape, except `503` from `/api/v1/health`, w
 | 500 | `internal_error` | Unexpected failure; details only in server logs, correlated by `request_id` |
 | 503 | `unavailable` | Database unreachable; SDK retries |
 
-Every response carries `X-Request-ID` (echoed if the client sent one, otherwise generated).
+Every response carries `X-Request-ID`: the client's value when it is 1–128 characters of `[A-Za-z0-9._:-]`,
+otherwise a newly generated ULID. The same value is the `request_id` of error bodies and server logs.
 
 ### 1.3 Pagination
 

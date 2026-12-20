@@ -16,6 +16,9 @@ Environment variables only. Variables added by later work units are documented h
 | `QORVEXA_DATABASE_URL` | yes | — | PostgreSQL URL, `postgresql+asyncpg://user:password@host:5432/db` |
 | `QORVEXA_LOG_LEVEL` | no | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 
+Logs are JSON lines on stdout with the request's `request_id`. API keys and bearer credentials are redacted;
+request bodies are never logged.
+
 ## Development
 
 Requires [uv](https://docs.astral.sh/uv/) and Python 3.12+.
