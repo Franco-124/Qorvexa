@@ -42,3 +42,25 @@ def test_database_password_never_appears_in_repr(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("QORVEXA_DATABASE_URL", DATABASE_URL)
 
     assert "s3cret" not in repr(Settings())
+
+
+def test_admin_bootstrap_variables_are_optional(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("QORVEXA_DATABASE_URL", DATABASE_URL)
+    monkeypatch.delenv("QORVEXA_ADMIN_EMAIL", raising=False)
+    monkeypatch.delenv("QORVEXA_ADMIN_PASSWORD", raising=False)
+
+    settings = Settings()
+
+    assert settings.admin_email is None
+    assert settings.admin_password is None
+
+
+def test_admin_password_never_appears_in_repr(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("QORVEXA_DATABASE_URL", DATABASE_URL)
+    monkeypatch.setenv("QORVEXA_ADMIN_EMAIL", "admin@example.com")
+    monkeypatch.setenv("QORVEXA_ADMIN_PASSWORD", "correct-horse-battery")
+
+    settings = Settings()
+
+    assert settings.admin_email == "admin@example.com"
+    assert "correct-horse-battery" not in repr(settings)
