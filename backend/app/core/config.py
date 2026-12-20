@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import SecretStr, field_validator
+from pydantic import AnyHttpUrl, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
@@ -17,6 +17,8 @@ class Settings(BaseSettings):
 
     database_url: SecretStr
     log_level: LogLevel = "INFO"
+    # Where users open the dashboard. Its scheme decides the cookie's Secure flag.
+    public_url: AnyHttpUrl = AnyHttpUrl("http://localhost:3000")
     # Read only by `qorvexa-admin bootstrap`, and only while no admin exists (ADR 0006).
     admin_email: str | None = None
     admin_password: SecretStr | None = None
