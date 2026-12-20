@@ -26,6 +26,7 @@ DEFAULT_WORKSPACE_ID = "00000000-0000-7000-8000-000000000001"
 NOW = sa.text("now()")
 SHA256_BYTES = 32
 
+MONEY = sa.Numeric(20, 10)
 PRICE = sa.Numeric(18, 9)
 
 
@@ -45,6 +46,8 @@ def upgrade() -> None:
     _create_access_tables()
     _create_tenancy_tables()
     _create_pricing_tables()
+    _create_traces()
+    _create_span_events()
 
 
 def _create_access_tables() -> None:
@@ -135,6 +138,14 @@ def _create_tenancy_tables() -> None:
     )
 
 
+def _in(column: str, values: tuple[str, ...]) -> str:
+    return f"{column} IN ({', '.join(repr(v) for v in values)})"
+
+
+def _hex(column: str, length: int) -> str:
+    return f"{column} ~ '^[0-9a-f]{{{length}}}$'"
+
+
 def _create_pricing_tables() -> None:
     op.create_table(
         "pricing_catalog_versions",
@@ -194,6 +205,81 @@ def _create_pricing_tables() -> None:
     op.create_index(
         "ix_pricing_records_aliases", "pricing_records", ["aliases"], postgresql_using="gin"
     )
+
+
+def _create_traces() -> None:
+    zero = sa.text("0")
+    counters = [
+        sa.Column(name, sa.Integer(), nullable=False, server_default=zero)
+        for name in ("span_count", "llm_call_count", "error_count", "usage_unknown_count")
+    ]
+    token_sums = [
+        sa.Column(name, sa.BigInteger(), nullable=False, server_default=zero)
+        for name in ("input_tokens", "output_tokens", "cached_input_tokens", "reasoning_tokens")
+    ]
+    cost_flags = [
+        sa.Column(name, sa.Integer(), nullable=False, server_default=zero)
+        for name in ("cost_unavailable_count", "cost_estimated_count")
+    ]
+    op.create_table(
+        "traces",
+        sa.Column("project_id", sa.Uuid(), sa.ForeignKey("projects.id"), primary_key=True),
+        sa.Column("trace_id", sa.CHAR(32), primary_key=True),
+        sa.Column("root_span_id", sa.CHAR(16), nullable=True),
+        sa.Column("name", sa.String(256), nullable=True),
+        sa.Column("agent_name", sa.String(128), nullable=True),
+        sa.Column("workflow_name", sa.String(128), nullable=True),
+        sa.Column("environment", sa.String(64), nullable=True),
+        sa.Column("status", sa.String(16), nullable=False),
+        _timestamp("start_time", now=False),
+        _timestamp("end_time", now=False),
+        sa.Column("duration_ms", sa.Double(), nullable=False),
+        *counters,
+        *token_sums,
+        sa.Column("cost_amount", MONEY, nullable=False, server_default=zero),
+        sa.Column("cost_currency", sa.CHAR(3), nullable=False, server_default="USD"),
+        *cost_flags,
+        sa.Column("metadata", postgresql.JSONB(), nullable=False, server_default="{}"),
+        _timestamp("created_at"),
+        _timestamp("updated_at"),
+        sa.CheckConstraint(_hex("trace_id", 32), name="ck_traces_trace_id_format"),
+        sa.CheckConstraint(
+            _in("status", ("success", "error", "incomplete")), name="ck_traces_status"
+        ),
+    )
+    indexes: dict[str, list[str | sa.TextClause]] = {
+        "ix_traces_start": ["project_id", sa.text("start_time DESC"), "trace_id"],
+        "ix_traces_status": ["project_id", "status", sa.text("start_time DESC")],
+        "ix_traces_agent": ["project_id", "agent_name", sa.text("start_time DESC")],
+        "ix_traces_workflow": ["project_id", "workflow_name", sa.text("start_time DESC")],
+    }
+    for name, columns in indexes.items():
+        op.create_index(name, "traces", columns)
+
+
+def _create_span_events() -> None:
+    op.create_table(
+        "span_events",
+        sa.Column("project_id", sa.Uuid(), primary_key=True),
+        sa.Column("event_id", sa.Uuid(), primary_key=True),
+        sa.Column("trace_id", sa.CHAR(32), nullable=False),
+        # No foreign key: the span may arrive later.
+        sa.Column("span_id", sa.CHAR(16), nullable=True),
+        sa.Column("name", sa.String(256), nullable=False),
+        _timestamp("timestamp", now=False),
+        sa.Column("attributes", postgresql.JSONB(), nullable=False, server_default="{}"),
+        _timestamp("ingested_at"),
+        sa.ForeignKeyConstraint(
+            ["project_id", "trace_id"],
+            ["traces.project_id", "traces.trace_id"],
+            name="fk_span_events_trace",
+        ),
+        sa.CheckConstraint(_hex("trace_id", 32), name="ck_span_events_trace_id_format"),
+        sa.CheckConstraint(
+            f"span_id IS NULL OR {_hex('span_id', 16)}", name="ck_span_events_span_id_format"
+        ),
+    )
+    op.create_index("ix_span_events_trace", "span_events", ["project_id", "trace_id"])
 
 
 def downgrade() -> None:
