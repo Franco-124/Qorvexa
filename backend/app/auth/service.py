@@ -11,7 +11,7 @@ from app.auth import repository
 from app.auth.passwords import hash_password, verify_password
 from app.auth.tokens import hash_token, new_session_token
 from app.core.database import SessionFactory, transaction
-from app.core.errors import ApiError, ErrorCode
+from app.core.errors import ApiError, ErrorCode, ErrorDetail
 
 IDLE_TIMEOUT = timedelta(hours=12)
 ABSOLUTE_LIFETIME = timedelta(days=7)
@@ -77,3 +77,25 @@ async def authenticate(factory: SessionFactory, token: str, now: datetime) -> Ad
 async def logout(factory: SessionFactory, admin: Admin, now: datetime) -> None:
     async with transaction(factory) as session:
         await repository.revoke_session(session, admin.session_id, now)
+
+
+async def change_password(
+    factory: SessionFactory, admin: Admin, current: str, new: str, now: datetime
+) -> str:
+    """Set a new password, revoke every session and return a fresh token for this client."""
+    async with transaction(factory) as session:
+        user = await repository.get_user(session, admin.user_id)
+        if user is None or not await _verify(user.password_hash, current):
+            raise ApiError(
+                ErrorCode.VALIDATION_ERROR,
+                "Request validation failed.",
+                [ErrorDetail(field="current_password", issue="is incorrect")],
+            )
+        new_hash = await anyio.to_thread.run_sync(hash_password, new)
+        await repository.set_password(session, user.id, new_hash, now)
+        await repository.revoke_user_sessions(session, user.id, now)
+        token = new_session_token()
+        await repository.create_session(
+            session, user.id, hash_token(token), now, now + ABSOLUTE_LIFETIME
+        )
+    return token

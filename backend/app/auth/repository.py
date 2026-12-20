@@ -98,5 +98,27 @@ async def revoke_session(session: AsyncSession, session_id: uuid.UUID, now: date
     )
 
 
+async def revoke_user_sessions(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> None:
+    await session.execute(
+        update(AdminSession)
+        .where(AdminSession.user_id == user_id, AdminSession.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
+
+
 async def record_login(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> None:
     await session.execute(update(User).where(User.id == user_id).values(last_login_at=now))
+
+
+async def set_password(
+    session: AsyncSession, user_id: uuid.UUID, password_hash: str, now: datetime
+) -> None:
+    await session.execute(
+        update(User)
+        .where(User.id == user_id)
+        .values(password_hash=password_hash, password_changed_at=now)
+    )
+
+
+async def get_user(session: AsyncSession, user_id: uuid.UUID) -> User | None:
+    return await session.get(User, user_id)
