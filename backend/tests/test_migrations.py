@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from tests.db import alembic_config, temporary_database
 
-EXPECTED_TABLES = {"workspaces"}
+ACCESS_AND_TENANCY_TABLES = {"users", "sessions", "workspaces", "projects", "api_keys"}
 
 
 async def _fetch_scalars(url: str, query: str) -> list[object]:
@@ -29,7 +29,7 @@ def test_upgrade_from_empty_creates_the_schema(server_database_url: str) -> None
         extensions = asyncio.run(_fetch_scalars(url, "SELECT extname FROM pg_extension"))
         revision = asyncio.run(_fetch_scalars(url, "SELECT version_num FROM alembic_version"))
 
-    assert set(tables) >= EXPECTED_TABLES
+    assert set(tables) >= ACCESS_AND_TENANCY_TABLES
     assert {"citext", "btree_gist"} <= set(extensions)
     assert revision == ["0001"]
 
