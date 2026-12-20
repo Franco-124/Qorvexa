@@ -149,7 +149,9 @@ Trace detail loads the trace row plus all its spans and events and builds the tr
 
 ### 5.3 Administration
 
-1. First start: the backend creates the admin from `QORVEXA_ADMIN_EMAIL` / `QORVEXA_ADMIN_PASSWORD` if none exists ([ADR 0006](adr/0006-authentication-realms.md)).
+1. First start: the backend container runs `qorvexa-admin bootstrap` after the migrations and before the server; it
+   creates the admin from `QORVEXA_ADMIN_EMAIL` / `QORVEXA_ADMIN_PASSWORD` if none exists and stops the start when it
+   cannot ([ADR 0006](adr/0006-authentication-realms.md)). The server process itself starts without a database.
 2. The operator logs in, creates a project and an API key. The key is displayed once.
 3. The operator copies the SDK snippet from Settings and sees the first trace arrive.
 

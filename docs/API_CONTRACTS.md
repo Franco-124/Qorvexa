@@ -17,8 +17,9 @@ This document is the contract between the backend, the dashboard and the SDK. Th
 | Ingestion | `Authorization: Bearer qvx_<prefix>_<secret>` | `POST /api/v1/events`, `POST /api/v1/events/batch` |
 | Admin | Session cookie `qorvexa_session` | Every other endpoint |
 
-A credential from one realm is never accepted by another. Admin requests with methods other than `GET` must also send
-`X-Qorvexa-CSRF: 1`, and their `Origin` (when present) must match `QORVEXA_PUBLIC_URL`.
+A credential from one realm is never accepted by another. Admin requests with methods other than `GET`, `HEAD` and
+`OPTIONS` must also send `X-Qorvexa-CSRF: 1`, and their `Origin` (when present) must match the origin of
+`QORVEXA_PUBLIC_URL`; otherwise they get `403 forbidden`. A request without a valid session gets `401` first.
 
 ### 1.2 Errors
 
@@ -88,11 +89,13 @@ GET /api/v1/traces?project_id=...&limit=50&cursor=eyJ0IjoiMjAyNi0xMi0xNVQxMjowMD
 | `POST` | `/api/v1/auth/login` | `{"email", "password"}` | `204`, sets `qorvexa_session` cookie |
 | `POST` | `/api/v1/auth/logout` | — | `204`, revokes session, clears cookie |
 | `GET` | `/api/v1/auth/me` | — | `200 {"id", "email", "is_admin"}` |
-| `POST` | `/api/v1/auth/password` | `{"current_password", "new_password"}` | `204`; revokes every other session |
+| `POST` | `/api/v1/auth/password` | `{"current_password", "new_password"}` | `204`; revokes every session and sets a new cookie for this client |
 
 - Login failures always return `401 unauthenticated` with the same message, whether the email exists or not.
 - Login is limited to 5 attempts per minute per IP and per email (`429`).
-- `new_password`: 12–128 characters.
+- `new_password`: 12–128 characters. A wrong `current_password` is `422` with `details` on `current_password`.
+- The cookie is `HttpOnly`, `SameSite=Lax`, `Path=/`, and `Secure` when `QORVEXA_PUBLIC_URL` is `https`. Sessions end
+  after 12 h without requests, 7 days after login, on logout, or on a password change.
 
 ## 4. Projects
 
