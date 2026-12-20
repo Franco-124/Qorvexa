@@ -64,5 +64,39 @@ async def create_session(
     return row
 
 
+async def find_live_session(
+    session: AsyncSession, token_hash: bytes, now: datetime, idle_since: datetime
+) -> tuple[AdminSession, User] | None:
+    """The session for ``token_hash`` if it is not revoked, expired, idle or older than the
+    user's last password change."""
+    statement = (
+        select(AdminSession, User)
+        .join(User, User.id == AdminSession.user_id)
+        .where(
+            AdminSession.token_hash == token_hash,
+            AdminSession.revoked_at.is_(None),
+            AdminSession.expires_at > now,
+            AdminSession.last_seen_at > idle_since,
+            AdminSession.created_at >= User.password_changed_at,
+        )
+    )
+    row = (await session.execute(statement)).one_or_none()
+    return None if row is None else (row[0], row[1])
+
+
+async def touch_session(session: AsyncSession, session_id: uuid.UUID, now: datetime) -> None:
+    await session.execute(
+        update(AdminSession).where(AdminSession.id == session_id).values(last_seen_at=now)
+    )
+
+
+async def revoke_session(session: AsyncSession, session_id: uuid.UUID, now: datetime) -> None:
+    await session.execute(
+        update(AdminSession)
+        .where(AdminSession.id == session_id, AdminSession.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
+
+
 async def record_login(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> None:
     await session.execute(update(User).where(User.id == user_id).values(last_login_at=now))

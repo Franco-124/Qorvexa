@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,6 +18,7 @@ from app.main import create_app
 
 PASSWORD = "correct-horse-battery"
 LOGIN = "/api/v1/auth/login"
+ME = "/api/v1/auth/me"
 
 
 def _sql(url: str, statement: str, **params: object) -> list[tuple[object, ...]]:
@@ -113,3 +115,64 @@ def test_failed_logins_look_the_same(client: TestClient, email: str, which: str)
         "details": [],
     }
     assert "set-cookie" not in response.headers
+
+
+def test_me_returns_the_admin(client: TestClient, email: str) -> None:
+    _login(client, email)
+
+    response = client.get(ME)
+
+    assert response.status_code == 200
+    assert response.json()["email"] == email
+    assert response.json()["is_admin"] is True
+
+
+@pytest.mark.parametrize("cookie", [None, "not-a-real-token"])
+def test_me_requires_a_valid_session(client: TestClient, cookie: str | None) -> None:
+    if cookie is not None:
+        client.cookies.set("qorvexa_session", cookie)
+
+    response = client.get(ME)
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthenticated"
+
+
+def test_logout_revokes_the_session_and_clears_the_cookie(client: TestClient, email: str) -> None:
+    token = _login(client, email)
+
+    response = client.post("/api/v1/auth/logout")
+
+    assert response.status_code == 204
+    assert 'qorvexa_session=""' in response.headers["set-cookie"]
+    client.cookies.clear()
+    client.cookies.set("qorvexa_session", token)
+    assert client.get(ME).status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [
+        ("last_seen_at", datetime.now(UTC) - timedelta(hours=12, seconds=1)),
+        ("expires_at", datetime.now(UTC) - timedelta(seconds=1)),
+    ],
+    ids=["idle timeout", "absolute expiry"],
+)
+def test_expired_sessions_are_rejected(
+    client: TestClient, email: str, migrated_database_url: str, column: str, value: datetime
+) -> None:
+    token = _login(client, email)
+    _sql(
+        migrated_database_url,
+        f"UPDATE sessions SET {column} = :value WHERE token_hash = :hash",  # noqa: S608
+        value=value,
+        hash=hashlib.sha256(token.encode()).digest(),
+    )
+
+    assert client.get(ME).status_code == 401
+
+
+def test_api_key_is_not_an_admin_credential(client: TestClient) -> None:
+    response = client.get(ME, headers={"Authorization": "Bearer qvx_a1B2c3D4_secret"})
+
+    assert response.status_code == 401
