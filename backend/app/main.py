@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.auth.rate_limit import SlidingWindowLimiter
 from app.auth.router import router as auth_router
 from app.core import health
 from app.core.config import Settings
@@ -15,6 +16,7 @@ from app.core.middleware import RequestContextMiddleware
 from app.core.version import app_version
 
 API_PREFIX = "/api/v1"
+LOGIN_ATTEMPTS_PER_MINUTE = 5
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -40,6 +42,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.engine = engine
     app.state.session_factory = create_session_factory(engine)
+    app.state.login_limiter = SlidingWindowLimiter(LOGIN_ATTEMPTS_PER_MINUTE, 60)
     register_error_handlers(app)
     app.add_middleware(RequestContextMiddleware)
     app.include_router(health.public_router)

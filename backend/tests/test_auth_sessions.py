@@ -176,3 +176,69 @@ def test_api_key_is_not_an_admin_credential(client: TestClient) -> None:
     response = client.get(ME, headers={"Authorization": "Bearer qvx_a1B2c3D4_secret"})
 
     assert response.status_code == 401
+
+
+def test_password_change_rotates_every_session(
+    client: TestClient, email: str, migrated_database_url: str
+) -> None:
+    old_token = _login(client, email)
+    with _client(migrated_database_url) as other_device:
+        other_token = _login(other_device, email)
+        new_password = "a-brand-new-long-password"
+
+        response = client.post(
+            "/api/v1/auth/password",
+            json={"current_password": PASSWORD, "new_password": new_password},
+        )
+
+        assert response.status_code == 204
+        assert client.get(ME).status_code == 200
+        assert other_device.get(ME).status_code == 401
+        assert response.cookies["qorvexa_session"] not in {old_token, other_token}
+        client.cookies.clear()
+        client.cookies.set("qorvexa_session", old_token)
+        assert client.get(ME).status_code == 401
+        assert (
+            other_device.post(LOGIN, json={"email": email, "password": PASSWORD}).status_code == 401
+        )
+        _login(other_device, email, new_password)
+
+
+@pytest.mark.parametrize(
+    ("body", "field"),
+    [
+        ({"current_password": "wrong-horse-battery", "new_password": "x" * 12}, "current_password"),
+        ({"current_password": PASSWORD, "new_password": "x" * 11}, "new_password"),
+        ({"current_password": PASSWORD, "new_password": "x" * 129}, "new_password"),
+    ],
+)
+def test_password_change_rejects_invalid_input(
+    client: TestClient, email: str, body: dict[str, str], field: str
+) -> None:
+    _login(client, email)
+
+    response = client.post("/api/v1/auth/password", json=body)
+
+    assert response.status_code == 422
+    assert [d["field"] for d in response.json()["error"]["details"]] == [field]
+    assert client.get(ME).status_code == 200
+
+
+def test_login_is_limited_per_email(client: TestClient, email: str) -> None:
+    for _ in range(5):
+        client.post(LOGIN, json={"email": email, "password": "wrong-horse-battery"})
+
+    response = client.post(LOGIN, json={"email": email, "password": PASSWORD})
+
+    assert response.status_code == 429
+    assert response.json()["error"]["code"] == "rate_limited"
+    assert 1 <= int(response.headers["Retry-After"]) <= 60
+
+
+def test_login_is_limited_per_client_address(client: TestClient) -> None:
+    for attempt in range(5):
+        client.post(LOGIN, json={"email": f"user{attempt}@example.com", "password": "x"})
+
+    response = client.post(LOGIN, json={"email": "fresh@example.com", "password": "x"})
+
+    assert response.status_code == 429

@@ -5,6 +5,7 @@ from typing import Annotated, cast
 
 from fastapi import Depends, Request
 
+from app.auth.rate_limit import SlidingWindowLimiter
 from app.auth.service import AUTHENTICATION_REQUIRED, Admin, authenticate
 from app.core.config import Settings
 from app.core.database import SessionFactory
@@ -19,6 +20,10 @@ def get_settings(request: Request) -> Settings:
 
 def get_session_factory(request: Request) -> SessionFactory:
     return cast(SessionFactory, request.app.state.session_factory)
+
+
+def get_login_limiter(request: Request) -> SlidingWindowLimiter:
+    return cast(SlidingWindowLimiter, request.app.state.login_limiter)
 
 
 async def current_admin(
