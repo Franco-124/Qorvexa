@@ -7,6 +7,7 @@ license = "Apache-2.0"
 requires-python = ">=3.12"
 authors = [{ name = "Qorvexa contributors" }]
 dependencies = [
+    "alembic>=1.14",
     "asyncpg>=0.30",
     "fastapi>=0.115",
     "pydantic-settings>=2.6",
@@ -58,7 +59,7 @@ known-first-party = ["app"]
 [tool.mypy]
 strict = true
 python_version = "3.12"
-files = ["app", "tests"]
+files = ["app", "migrations", "tests"]
 plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
