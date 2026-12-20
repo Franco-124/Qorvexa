@@ -1,5 +1,7 @@
 """Admin sessions: login, authentication, logout and password change (ADR 0006)."""
 
+import uuid
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import cache
 
@@ -11,9 +13,23 @@ from app.auth.tokens import hash_token, new_session_token
 from app.core.database import SessionFactory, transaction
 from app.core.errors import ApiError, ErrorCode
 
+IDLE_TIMEOUT = timedelta(hours=12)
 ABSOLUTE_LIFETIME = timedelta(days=7)
+# last_seen_at is written at most this often, not on every request.
+TOUCH_INTERVAL = timedelta(minutes=1)
 
 INVALID_LOGIN = "Invalid email or password."
+AUTHENTICATION_REQUIRED = "Authentication required."
+
+
+@dataclass(frozen=True)
+class Admin:
+    """The authenticated admin and the session the request came with."""
+
+    user_id: uuid.UUID
+    email: str
+    is_admin: bool
+    session_id: uuid.UUID
 
 
 @cache
@@ -42,3 +58,22 @@ async def login(factory: SessionFactory, email: str, password: str, now: datetim
         )
         await repository.record_login(session, user.id, now)
     return token
+
+
+async def authenticate(factory: SessionFactory, token: str, now: datetime) -> Admin:
+    """Return the admin behind a live session token, or raise ``401``."""
+    async with transaction(factory) as session:
+        found = await repository.find_live_session(
+            session, hash_token(token), now, now - IDLE_TIMEOUT
+        )
+        if found is None:
+            raise ApiError(ErrorCode.UNAUTHENTICATED, AUTHENTICATION_REQUIRED)
+        admin_session, user = found
+        if now - admin_session.last_seen_at >= TOUCH_INTERVAL:
+            await repository.touch_session(session, admin_session.id, now)
+    return Admin(user.id, user.email, user.is_admin, admin_session.id)
+
+
+async def logout(factory: SessionFactory, admin: Admin, now: datetime) -> None:
+    async with transaction(factory) as session:
+        await repository.revoke_session(session, admin.session_id, now)
