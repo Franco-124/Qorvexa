@@ -1,0 +1,31 @@
+"""Backend settings, read from ``QORVEXA_*`` environment variables."""
+
+from typing import Literal
+
+from pydantic import SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
+
+_DATABASE_SCHEME = "postgresql+asyncpg://"
+
+
+class Settings(BaseSettings):
+    """Process configuration. Environment variables only; no config files."""
+
+    model_config = SettingsConfigDict(env_prefix="QORVEXA_", frozen=True, extra="ignore")
+
+    database_url: SecretStr
+    log_level: LogLevel = "INFO"
+
+    @field_validator("database_url")
+    @classmethod
+    def _require_asyncpg_url(cls, value: SecretStr) -> SecretStr:
+        if not value.get_secret_value().startswith(_DATABASE_SCHEME):
+            raise ValueError(f"must start with {_DATABASE_SCHEME}")
+        return value
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _upper_log_level(cls, value: object) -> object:
+        return value.upper() if isinstance(value, str) else value
