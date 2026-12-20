@@ -28,6 +28,27 @@ SHA256_BYTES = 32
 
 MONEY = sa.Numeric(20, 10)
 PRICE = sa.Numeric(18, 9)
+SPAN_KINDS = ("trace", "agent", "workflow", "llm", "tool", "retrieval", "custom")
+COST_SOURCES = ("provider_reported", "calculated", "estimated", "unavailable")
+COST_REASONS = ("unknown_model", "missing_usage", "missing_price_dimension")
+TOKEN_COLUMNS = (
+    "input_tokens",
+    "output_tokens",
+    "cached_input_tokens",
+    "cache_write_input_tokens",
+    "reasoning_tokens",
+)
+# Usage and cost exist only on llm spans (ADR 0005: no double counting).
+LLM_ONLY_COLUMNS = (
+    *TOKEN_COLUMNS,
+    "usage_details",
+    "cost_amount",
+    "cost_currency",
+    "cost_source",
+    "cost_reason",
+    "cost_method",
+    "pricing_record_id",
+)
 
 
 def _id() -> sa.Column[Any]:
@@ -47,6 +68,7 @@ def upgrade() -> None:
     _create_tenancy_tables()
     _create_pricing_tables()
     _create_traces()
+    _create_spans()
     _create_span_events()
 
 
@@ -255,6 +277,121 @@ def _create_traces() -> None:
     }
     for name, columns in indexes.items():
         op.create_index(name, "traces", columns)
+
+
+def _span_columns() -> list[sa.Column[Any]]:
+    return [
+        sa.Column("project_id", sa.Uuid(), primary_key=True),
+        sa.Column("span_id", sa.CHAR(16), primary_key=True),
+        sa.Column("trace_id", sa.CHAR(32), nullable=False),
+        # No foreign key: children can arrive before their parent.
+        sa.Column("parent_span_id", sa.CHAR(16), nullable=True),
+        sa.Column("event_id", sa.Uuid(), nullable=False),
+        sa.Column("kind", sa.String(16), nullable=False),
+        sa.Column("name", sa.String(256), nullable=False),
+        sa.Column("agent_name", sa.String(128), nullable=True),
+        sa.Column("workflow_name", sa.String(128), nullable=True),
+        sa.Column("environment", sa.String(64), nullable=True),
+        sa.Column("status", sa.String(16), nullable=False),
+        sa.Column("error_type", sa.String(128), nullable=True),
+        sa.Column("error_message", sa.String(2048), nullable=True),
+        _timestamp("start_time", now=False),
+        _timestamp("end_time", now=False),
+        sa.Column("duration_ms", sa.Double(), nullable=False),
+        sa.Column("provider", sa.String(64), nullable=True),
+        sa.Column("model", sa.String(128), nullable=True),
+        *(sa.Column(name, sa.BigInteger(), nullable=True) for name in TOKEN_COLUMNS),
+        sa.Column("usage_details", postgresql.JSONB(), nullable=True),
+        sa.Column("cost_amount", MONEY, nullable=True),
+        sa.Column("cost_currency", sa.CHAR(3), nullable=True),
+        sa.Column("cost_source", sa.String(20), nullable=True),
+        sa.Column("cost_reason", sa.String(32), nullable=True),
+        sa.Column("cost_method", sa.String(16), nullable=True),
+        sa.Column(
+            "pricing_record_id", sa.Uuid(), sa.ForeignKey("pricing_records.id"), nullable=True
+        ),
+        sa.Column("metadata", postgresql.JSONB(), nullable=False, server_default="{}"),
+        sa.Column("content", postgresql.JSONB(), nullable=True),
+        sa.Column("sdk_name", sa.String(32), nullable=False),
+        sa.Column("sdk_version", sa.String(32), nullable=False),
+        _timestamp("ingested_at"),
+    ]
+
+
+def _span_constraints() -> list[sa.Constraint]:
+    def check(condition: str, name: str) -> sa.CheckConstraint:
+        return sa.CheckConstraint(condition, name=f"ck_spans_{name}")
+
+    llm_only_null = " AND ".join(f"{column} IS NULL" for column in LLM_ONLY_COLUMNS)
+    tokens_non_negative = " AND ".join(f"coalesce({c}, 0) >= 0" for c in TOKEN_COLUMNS)
+    return [
+        sa.ForeignKeyConstraint(
+            ["project_id", "trace_id"],
+            ["traces.project_id", "traces.trace_id"],
+            name="fk_spans_trace",
+        ),
+        sa.UniqueConstraint("project_id", "event_id", name="uq_spans_project_event"),
+        check(_hex("span_id", 16), "span_id_format"),
+        check(_hex("trace_id", 32), "trace_id_format"),
+        check("parent_span_id IS NULL OR parent_span_id <> span_id", "parent_differs"),
+        check(_in("kind", SPAN_KINDS), "kind"),
+        check(_in("status", ("success", "error")), "status"),
+        check("end_time >= start_time", "time_order"),
+        check("duration_ms >= 0", "duration_non_negative"),
+        check(f"kind = 'llm' OR ({llm_only_null})", "usage_only_on_llm"),
+        check(
+            "kind <> 'llm' OR (provider IS NOT NULL AND model IS NOT NULL "
+            "AND cost_source IS NOT NULL)",
+            "llm_required_fields",
+        ),
+        check(tokens_non_negative, "tokens_non_negative"),
+        check(
+            "input_tokens IS NULL OR "
+            "coalesce(cached_input_tokens, 0) + coalesce(cache_write_input_tokens, 0) "
+            "<= input_tokens",
+            "input_token_subsets",
+        ),
+        check(
+            "output_tokens IS NULL OR coalesce(reasoning_tokens, 0) <= output_tokens",
+            "reasoning_within_output",
+        ),
+        check(f"cost_source IS NULL OR {_in('cost_source', COST_SOURCES)}", "cost_source"),
+        check(
+            "cost_source IS NULL OR ((cost_amount IS NULL) = (cost_source = 'unavailable'))",
+            "cost_amount_matches_source",
+        ),
+        check("cost_amount IS NULL OR cost_amount >= 0", "cost_non_negative"),
+        check("(cost_amount IS NULL) = (cost_currency IS NULL)", "cost_currency"),
+        check(
+            f"cost_reason IS NULL OR ({_in('cost_reason', COST_REASONS)} "
+            "AND cost_source IN ('estimated', 'unavailable'))",
+            "cost_reason",
+        ),
+    ]
+
+
+def _create_spans() -> None:
+    op.create_table("spans", *_span_columns(), *_span_constraints())
+    llm = sa.text("kind = 'llm'")
+    op.create_index("ix_spans_trace", "spans", ["project_id", "trace_id"])
+    op.create_index(
+        "ix_spans_llm_start", "spans", ["project_id", "start_time"], postgresql_where=llm
+    )
+    op.create_index(
+        "ix_spans_llm_model",
+        "spans",
+        ["project_id", "model", "start_time"],
+        postgresql_where=llm,
+    )
+    op.create_index("ix_spans_agent", "spans", ["project_id", "agent_name", "start_time"])
+    op.create_index("ix_spans_workflow", "spans", ["project_id", "workflow_name", "start_time"])
+    op.create_index(
+        "ix_spans_metadata",
+        "spans",
+        ["metadata"],
+        postgresql_using="gin",
+        postgresql_ops={"metadata": "jsonb_path_ops"},
+    )
 
 
 def _create_span_events() -> None:

@@ -16,6 +16,7 @@ EXPECTED_TABLES = {
     "pricing_catalog_versions",
     "pricing_records",
     "traces",
+    "spans",
     "span_events",
 }
 
