@@ -17,6 +17,9 @@ class Settings(BaseSettings):
 
     database_url: SecretStr
     log_level: LogLevel = "INFO"
+    # Read only by `qorvexa-admin bootstrap`, and only while no admin exists (ADR 0006).
+    admin_email: str | None = None
+    admin_password: SecretStr | None = None
 
     @field_validator("database_url")
     @classmethod

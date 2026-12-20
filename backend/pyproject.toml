@@ -16,6 +16,9 @@ dependencies = [
     "uvicorn[standard]>=0.32",
 ]
 
+[project.scripts]
+qorvexa-admin = "app.auth.cli:main"
+
 [dependency-groups]
 dev = [
     "httpx2>=2.18",

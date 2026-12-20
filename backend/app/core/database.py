@@ -15,12 +15,17 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.orm import DeclarativeBase
 
 from app.core.config import Settings
 
 logger = logging.getLogger("qorvexa.database")
 
 SessionFactory = async_sessionmaker[AsyncSession]
+
+
+class Base(DeclarativeBase):
+    """Base of the ORM models. Each module maps its own tables; migrations own the schema."""
 
 
 def create_engine(settings: Settings) -> AsyncEngine:
