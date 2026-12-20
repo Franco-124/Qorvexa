@@ -26,14 +26,44 @@ def get_login_limiter(request: Request) -> SlidingWindowLimiter:
     return cast(SlidingWindowLimiter, request.app.state.login_limiter)
 
 
+CSRF_HEADER = "X-Qorvexa-CSRF"
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def public_origin(settings: Settings) -> str:
+    """The ``Origin`` browsers send for the dashboard at ``QORVEXA_PUBLIC_URL``."""
+    url = settings.public_url
+    port = "" if url.port in (None, _DEFAULT_PORTS.get(url.scheme)) else f":{url.port}"
+    return f"{url.scheme}://{url.host}{port}"
+
+
+def _check_csrf(request: Request, settings: Settings) -> None:
+    """State-changing admin requests need the CSRF header and, if sent, the dashboard Origin."""
+    if request.method in _SAFE_METHODS:
+        return
+    origin = request.headers.get("origin")
+    if request.headers.get(CSRF_HEADER) != "1" or (
+        origin is not None and origin.lower() != public_origin(settings)
+    ):
+        raise ApiError(ErrorCode.FORBIDDEN, "Cross-site request rejected.")
+
+
 async def current_admin(
-    request: Request, factory: Annotated[SessionFactory, Depends(get_session_factory)]
+    request: Request,
+    factory: Annotated[SessionFactory, Depends(get_session_factory)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> Admin:
-    """The admin of the session cookie. Other credentials, API keys included, are ignored."""
+    """The admin of the session cookie, after the CSRF check for state changes.
+
+    Only the cookie counts: other credentials, API keys included, are ignored.
+    """
     token = request.cookies.get(SESSION_COOKIE)
     if not token:
         raise ApiError(ErrorCode.UNAUTHENTICATED, AUTHENTICATION_REQUIRED)
-    return await authenticate(factory, token, datetime.now(UTC))
+    admin = await authenticate(factory, token, datetime.now(UTC))
+    _check_csrf(request, settings)
+    return admin
 
 
 CurrentAdmin = Annotated[Admin, Depends(current_admin)]

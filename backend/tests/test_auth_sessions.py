@@ -49,9 +49,16 @@ def email(migrated_database_url: str) -> str:
     return address
 
 
-def _client(url: str, public_url: str = "http://localhost:3000") -> TestClient:
+CSRF = {"X-Qorvexa-CSRF": "1"}
+
+
+def _client(
+    url: str, public_url: str = "http://localhost:3000", *, csrf: bool = True
+) -> TestClient:
+    """A client like the dashboard: it sends the CSRF header unless ``csrf=False``."""
     settings = Settings(database_url=SecretStr(url), public_url=AnyHttpUrl(public_url))
-    return TestClient(create_app(settings), raise_server_exceptions=False)
+    headers = CSRF if csrf else {}
+    return TestClient(create_app(settings), raise_server_exceptions=False, headers=headers)
 
 
 @pytest.fixture
@@ -242,3 +249,75 @@ def test_login_is_limited_per_client_address(client: TestClient) -> None:
     response = client.post(LOGIN, json={"email": "fresh@example.com", "password": "x"})
 
     assert response.status_code == 429
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("POST", "/api/v1/auth/logout", None),
+        (
+            "POST",
+            "/api/v1/auth/password",
+            {"current_password": PASSWORD, "new_password": "a-brand-new-long-password"},
+        ),
+    ],
+)
+def test_state_changes_require_the_csrf_header(
+    migrated_database_url: str, email: str, method: str, path: str, body: object
+) -> None:
+    with _client(migrated_database_url, csrf=False) as client:
+        _login(client, email)
+
+        response = client.request(method, path, json=body)
+
+        assert response.status_code == 403
+        assert response.json()["error"]["code"] == "forbidden"
+        assert client.get(ME).status_code == 200
+
+
+@pytest.mark.parametrize("origin", ["https://evil.example.com", "http://localhost:3001", "null"])
+def test_state_changes_from_another_origin_are_rejected(
+    client: TestClient, email: str, origin: str
+) -> None:
+    _login(client, email)
+
+    response = client.post("/api/v1/auth/logout", headers={"Origin": origin})
+
+    assert response.status_code == 403
+    assert client.get(ME).status_code == 200
+
+
+@pytest.mark.parametrize("origin", ["http://localhost:3000", "HTTP://LOCALHOST:3000", None])
+def test_state_changes_from_the_dashboard_origin_are_accepted(
+    client: TestClient, email: str, origin: str | None
+) -> None:
+    _login(client, email)
+    headers = {} if origin is None else {"Origin": origin}
+
+    assert client.post("/api/v1/auth/logout", headers=headers).status_code == 204
+
+
+def test_default_port_of_the_public_url_matches_its_origin(
+    migrated_database_url: str, email: str
+) -> None:
+    with _client(migrated_database_url, "https://qorvexa.example.com") as client:
+        client.base_url = client.base_url.copy_with(scheme="https")
+        _login(client, email)
+
+        response = client.post(
+            "/api/v1/auth/logout", headers={"Origin": "https://qorvexa.example.com"}
+        )
+
+    assert response.status_code == 204
+
+
+def test_reads_do_not_need_the_csrf_header(migrated_database_url: str, email: str) -> None:
+    with _client(migrated_database_url, csrf=False) as client:
+        _login(client, email)
+
+        assert client.get(ME).status_code == 200
+
+
+def test_missing_session_is_401_even_without_the_csrf_header(migrated_database_url: str) -> None:
+    with _client(migrated_database_url, csrf=False) as client:
+        assert client.post("/api/v1/auth/logout").status_code == 401

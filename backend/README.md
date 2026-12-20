@@ -5,7 +5,7 @@ FastAPI modular monolith that serves the ingestion, management and analytics API
 [`docs/API_CONTRACTS.md`](../docs/API_CONTRACTS.md); its structure is described in
 [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md#42-backend).
 
-> **Status:** pre-alpha, being built in Phase 2. Today it serves the health endpoints and owns the database schema.
+> **Status:** pre-alpha, being built in Phase 2. Today it serves the health endpoints and admin authentication (`/api/v1/auth/*`) and owns the database schema.
 
 ## Configuration
 
@@ -15,6 +15,7 @@ Environment variables only. Variables added by later work units are documented h
 |---|---|---|---|
 | `QORVEXA_DATABASE_URL` | yes | — | PostgreSQL URL, `postgresql+asyncpg://user:password@host:5432/db` |
 | `QORVEXA_LOG_LEVEL` | no | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
+| `QORVEXA_PUBLIC_URL` | no | `http://localhost:3000` | Where users open the dashboard. State-changing admin requests must come from its origin; `https` makes the session cookie `Secure` |
 | `QORVEXA_ADMIN_EMAIL` | first start | — | Email of the admin that `qorvexa-admin bootstrap` creates |
 | `QORVEXA_ADMIN_PASSWORD` | first start | — | Its password, 12–128 characters. Ignored once the admin exists; change it through the API |
 
