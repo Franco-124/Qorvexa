@@ -22,7 +22,7 @@ A credential from one realm is never accepted by another. Admin requests with me
 
 ### 1.2 Errors
 
-Every non-2xx response has the same shape:
+Every non-2xx response has the same shape, except `503` from `/api/v1/health`, which keeps the health body (§2):
 
 ```json
 {
@@ -78,7 +78,7 @@ GET /api/v1/traces?project_id=...&limit=50&cursor=eyJ0IjoiMjAyNi0xMi0xNVQxMjowMD
 | Method | Path | Response |
 |---|---|---|
 | `GET` | `/health` | `200 {"status": "ok"}` when the process is up (liveness) |
-| `GET` | `/api/v1/health` | `200 {"status": "ok", "database": "ok", "version": "0.1.0", "schema_versions": [1]}`; `503` with `"database": "unavailable"` |
+| `GET` | `/api/v1/health` | `200 {"status": "ok", "database": "ok", "version": "0.1.0", "schema_versions": [1]}`; `503` with the same body and `"status"` and `"database"` set to `"unavailable"` |
 
 ## 3. Admin authentication
 
