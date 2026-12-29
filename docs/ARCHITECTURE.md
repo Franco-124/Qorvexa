@@ -178,7 +178,7 @@ docker compose up -d
 
 | Service | Image | Port | Notes |
 |---|---|---|---|
-| `postgres` | `postgres:16-alpine` | internal only | Named volume `qorvexa-pgdata`; health check `pg_isready` |
+| `postgres` | `postgres:16-alpine` | internal only | Named volume `qorvexa_pgdata`; health check `pg_isready` |
 | `backend` | `ghcr.io/franco-124/qorvexa-backend` | `8000` | Runs migrations, then Uvicorn; health `GET /health` |
 | `frontend` | `ghcr.io/franco-124/qorvexa-frontend` | `3000` | Waits for a healthy backend |
 

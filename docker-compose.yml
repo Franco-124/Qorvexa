@@ -1,0 +1,69 @@
+# Qorvexa on one machine. Copy .env.example to .env, set the passwords and run:
+#   docker compose up -d
+# Guide: docs/DEPLOYMENT.md
+
+name: qorvexa
+
+x-service: &service
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  postgres:
+    <<: *service
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: qorvexa
+      POSTGRES_DB: qorvexa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: while the database is being created, the server only listens on its socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "qorvexa"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    <<: *service
+    image: ghcr.io/franco-124/qorvexa-backend:${QORVEXA_VERSION:-latest}
+    build:
+      context: backend
+      dockerfile: ../docker/backend.Dockerfile
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      QORVEXA_DATABASE_URL: postgresql+asyncpg://qorvexa:${POSTGRES_PASSWORD}@postgres:5432/qorvexa
+      QORVEXA_ADMIN_EMAIL: ${QORVEXA_ADMIN_EMAIL:?set it in .env}
+      QORVEXA_ADMIN_PASSWORD: ${QORVEXA_ADMIN_PASSWORD:?set it in .env}
+      QORVEXA_PUBLIC_URL: ${QORVEXA_PUBLIC_URL:-http://localhost:${QORVEXA_DASHBOARD_PORT:-3000}}
+      QORVEXA_LOG_LEVEL: ${QORVEXA_LOG_LEVEL:-INFO}
+      QORVEXA_RETENTION_DAYS: ${QORVEXA_RETENTION_DAYS:-30}
+      QORVEXA_INGEST_RATE_PER_KEY: ${QORVEXA_INGEST_RATE_PER_KEY:-200}
+      QORVEXA_ANALYTICS_TIMEOUT_SECONDS: ${QORVEXA_ANALYTICS_TIMEOUT_SECONDS:-10}
+    ports:
+      - ${QORVEXA_BIND_ADDRESS:-127.0.0.1}:${QORVEXA_API_PORT:-8000}:8000
+    read_only: true
+    cap_drop: [ALL]
+
+  frontend:
+    <<: *service
+    image: ghcr.io/franco-124/qorvexa-frontend:${QORVEXA_VERSION:-latest}
+    build:
+      context: frontend
+      dockerfile: ../docker/frontend.Dockerfile
+    depends_on:
+      backend: { condition: service_healthy }
+    environment:
+      QORVEXA_BACKEND_URL: http://backend:8000
+    ports:
+      - ${QORVEXA_BIND_ADDRESS:-127.0.0.1}:${QORVEXA_DASHBOARD_PORT:-3000}:3000
+    read_only: true
+    cap_drop: [ALL]
+
+volumes:
+  pgdata:
