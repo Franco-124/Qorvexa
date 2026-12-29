@@ -21,6 +21,7 @@ from app.pricing.catalog import catalogs_loaded
 from app.pricing.router import router as pricing_router
 from app.projects.keys_router import router as keys_router
 from app.projects.router import router as projects_router
+from app.retention.schedule import running_daily
 from app.tracing.router import router as tracing_router
 
 API_PREFIX = "/api/v1"
@@ -36,7 +37,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        async with catalogs_loaded(session_factory):
+        async with (
+            catalogs_loaded(session_factory),
+            running_daily(engine, session_factory, settings.retention_days),
+        ):
             yield
         await engine.dispose()
 

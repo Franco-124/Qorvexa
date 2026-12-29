@@ -99,3 +99,9 @@ async def change_password(
             session, user.id, hash_token(token), now, now + ABSOLUTE_LIFETIME
         )
     return token
+
+
+async def delete_dead_sessions(factory: SessionFactory, now: datetime) -> None:
+    """Remove revoked, expired and idle sessions. They already grant nothing."""
+    async with transaction(factory) as session:
+        await repository.delete_dead_sessions(session, now, now - IDLE_TIMEOUT)

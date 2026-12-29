@@ -1,4 +1,4 @@
-"""One retention run: expired traces and deleted projects.
+"""One retention run: expired traces, deleted projects and dead sessions.
 
 Work is split into short transactions, so an interrupted run keeps its progress and the next one
 continues.
@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.auth.api_keys import delete_project_keys
+from app.auth.service import delete_dead_sessions
 from app.core.database import SessionFactory, transaction
 from app.projects.service import StoredProject, list_stored_projects, remove_project
 from app.tracing.cleanup import delete_traces
@@ -44,6 +45,7 @@ async def run_retention(
                     "retention_project_failed",
                     extra={"project_id": str(project.id), "error_type": type(exc).__name__},
                 )
+        await delete_dead_sessions(factory, now)
     return True
 
 

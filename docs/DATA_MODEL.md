@@ -247,7 +247,8 @@ The retention job then purges the project's telemetry in batches and finally del
 ### 6.3 Retention
 
 Daily, under `pg_try_advisory_lock`: for each project, delete traces with `start_time` older than its retention, in
-batches of 5 000 (`span_events` and `spans` first, then `traces`). Also removes expired sessions.
+batches of 5 000 (`span_events` and `spans` first, then `traces`). Traces that ingestion is updating are left for
+the next run. Also removes revoked, expired and idle sessions.
 Retention is configurable per project and globally; `0` disables it.
 
 ## 7. Indexes
