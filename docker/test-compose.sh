@@ -11,7 +11,9 @@ export COMPOSE_PROJECT_NAME="qorvexa-test-$$"
 export QORVEXA_DASHBOARD_PORT=13000 QORVEXA_API_PORT=18000 QORVEXA_VERSION=test
 dashboard="http://localhost:$QORVEXA_DASHBOARD_PORT"
 
-compose() { docker compose --env-file "$work/env" "$@"; }
+export COMPOSE_ENV_FILES="$work/env" # also for the command of the caller
+
+compose() { docker compose "$@"; }
 
 cleanup() {
     status=$?

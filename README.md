@@ -54,6 +54,7 @@ Python SDK → FastAPI backend → PostgreSQL → Next.js dashboard, deployed wi
 | [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Install, TLS, backups, upgrades, troubleshooting |
 | [RELEASING.md](docs/RELEASING.md) | How a version is published |
 | [SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) | What was checked before v0.1.0, and the accepted risks |
+| [BENCHMARKS.md](docs/BENCHMARKS.md) | Measured speed, and how to repeat it |
 | [DATA_MODEL.md](docs/DATA_MODEL.md) | PostgreSQL schema, constraints, indexes, data lifecycle |
 | [API_CONTRACTS.md](docs/API_CONTRACTS.md) | REST API: auth, projects, keys, traces, analytics, pricing |
 | [EVENT_SCHEMA.md](docs/EVENT_SCHEMA.md) | Ingestion wire format v1 and usage normalization |
