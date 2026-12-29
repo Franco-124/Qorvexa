@@ -24,7 +24,7 @@ export function LogoutButton() {
   }
 
   return (
-    <div>
+    <div className="max-md:ml-auto">
       {error && (
         <p role="alert" className="px-2 pb-1 text-xs text-destructive">
           {error}
