@@ -11,39 +11,75 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-A78BFA" alt="License: Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/status-building%20MVP-orange" alt="Status: building the MVP">
+  <img src="https://img.shields.io/badge/status-v0.1.0%20in%20preparation-orange" alt="Status: v0.1.0 in preparation">
 </p>
 
-> **Status:** the MVP design is approved and implementation has started (**Phase 1: SDK**, **Phase 2: backend**). There is no installable release yet.
-> Follow the [roadmap](docs/MASTER_SPEC.md#18-implementation-roadmap) or watch the repository for `v0.1.0`.
+> **Status:** every feature of the MVP is built and tested. The first release, `v0.1.0`, is being prepared, so today you install it
+> from this repository.
+
+<p align="center">
+  <img src="assets/screenshots/demo.gif" width="860" alt="The overview, the agents, the list of traces and one trace with a failed call">
+</p>
 
 ## What it does
 
-Qorvexa answers the questions every team running LLMs in production eventually asks:
+- **How much does it cost?** By model, agent, workflow and execution. A cost that is not known is shown as unknown, never as zero.
+- **Where does the time go?** Average, P50, P95 and P99, and the time of each step.
+- **What failed?** The step, with its error, inside the execution that contains it.
+- **What happened?** The tree of agents, tools and LLM calls of each execution.
 
-- **How much does it cost?** Per call, per trace, per agent, per workflow, per model.
-- **Where does the time go?** Latency per operation, P50/P95/P99.
-- **What failed?** Errors and status across the whole execution tree.
-- **What happened?** Nested traces and spans for agents, tools and LLM calls.
+It works with any framework. It is private by default: prompts and answers are [not stored unless you ask](docs/PRIVACY.md), and
+nothing is ever sent to the maintainers.
 
-It is framework agnostic, provider agnostic (OpenAI and Anthropic first), private by default
-(prompts and completions are **not** captured unless you enable it) and never sends data to the maintainers.
+## Install
 
-## How it will work
+You need Docker with Compose 2.20 or later.
 
-```python
-from qorvexa import Client
-
-client = Client(api_key="qvx_...", endpoint="http://localhost:8000")
-
-with client.trace("customer-support-agent"):
-    with client.span("retrieve-context"):
-        context = retrieve_context()
-    with client.span("generate-response"):
-        response = generate_response(context)
+```bash
+git clone https://github.com/Franco-124/Qorvexa.git
+cd Qorvexa
+cp .env.example .env      # then set the three required values
+docker compose up -d --wait
 ```
 
-Python SDK → FastAPI backend → PostgreSQL → Next.js dashboard, deployed with one `docker compose up`.
+Open <http://localhost:3000>, create a project and a key, and follow the [Quickstart](docs/QUICKSTART.md) to send your first trace:
+
+```python
+from openai import OpenAI
+from qorvexa import Client, instrument_openai
+
+qx = Client()  # reads QORVEXA_API_KEY and QORVEXA_ENDPOINT
+openai = instrument_openai(OpenAI(), qx)
+
+with qx.trace("answer-question", agent="support-agent"):
+    with qx.span("find-order", kind="tool"):
+        order = find_order()
+    openai.chat.completions.create(model="gpt-5.4-mini", messages=build_messages(order))
+```
+
+If Qorvexa is down, your application does not notice: the SDK sends in the background and never raises.
+
+## Supported providers
+
+| Provider | Support |
+|---|---|
+| [OpenAI](docs/guides/OPENAI.md) | Automatic: Chat Completions and Responses, streaming, async |
+| [Anthropic](docs/guides/ANTHROPIC.md) | Automatic: Messages, streaming, async |
+| Any other | [By hand](docs/guides/INSTRUMENTATION.md#record-a-call-to-any-provider), with your own prices |
+
+The prices of the current models of OpenAI and Anthropic are included. You can add and change prices in the dashboard.
+
+<p align="center">
+  <img src="assets/screenshots/trace.png" width="860" alt="One execution with its steps on a time line, and the error of the call that failed">
+</p>
+
+## How it works
+
+Python SDK → FastAPI backend → PostgreSQL → Next.js dashboard. PostgreSQL is the only thing that keeps data.
+
+<p align="center">
+  <img src="docs/diagrams/system-overview.png" alt="Qorvexa system overview" width="860">
+</p>
 
 ## Documentation
 
@@ -66,9 +102,16 @@ Python SDK → FastAPI backend → PostgreSQL → Next.js dashboard, deployed wi
 | [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | Phases, work units and gates to v0.1.0 |
 | [ADRs](docs/adr/README.md) | Architecture decisions and spec corrections |
 
-<p align="center">
-  <img src="docs/diagrams/system-overview.png" alt="Qorvexa system overview" width="860">
-</p>
+## Roadmap
+
+- **v0.2:** a TypeScript SDK, more providers, and integrations with LangGraph and CrewAI.
+- **v0.3:** OpenTelemetry, MCP, budgets and alerts.
+
+The [specification](docs/MASTER_SPEC.md#18-implementation-roadmap) has the details.
+
+## Contribute
+
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how. Report a vulnerability in private, as [SECURITY.md](SECURITY.md) says.
 
 ## License
 
