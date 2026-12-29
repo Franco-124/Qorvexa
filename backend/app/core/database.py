@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import asyncpg  # type: ignore[import-untyped]
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import (
@@ -32,6 +32,7 @@ _CONNECTION_ERRORS = (
     asyncpg.CannotConnectNowError,
     asyncpg.TooManyConnectionsError,
 )
+_QUERY_CANCELED = "57014"  # SQLSTATE
 
 SessionFactory = async_sessionmaker[AsyncSession]
 
@@ -64,6 +65,23 @@ async def transaction(factory: SessionFactory) -> AsyncIterator[AsyncSession]:
             raise
         logger.warning("database_unavailable", extra={"error_type": type(exc).__name__})
         raise ApiError(ErrorCode.UNAVAILABLE, "Database unavailable.") from exc
+
+
+@asynccontextmanager
+async def limited_transaction(
+    factory: SessionFactory, timeout_seconds: float
+) -> AsyncIterator[AsyncSession]:
+    """A transaction whose statements stop after the timeout: none can hold the database."""
+    milliseconds = str(int(timeout_seconds * 1000))
+    try:
+        async with transaction(factory) as session:
+            await session.execute(select(func.set_config("statement_timeout", milliseconds, True)))
+            yield session
+    except DBAPIError as exc:
+        if getattr(exc.orig, "sqlstate", None) != _QUERY_CANCELED:
+            raise
+        message = "The query took too long. Choose a shorter time range or add a filter."
+        raise ApiError(ErrorCode.UNAVAILABLE, message) from exc
 
 
 async def ping(engine: AsyncEngine, timeout_seconds: float) -> bool:

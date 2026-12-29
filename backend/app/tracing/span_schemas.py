@@ -6,8 +6,8 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from app.core.timestamps import UtcTimestamp
+from app.core.totals import Money
 from app.tracing.models import SpanEventRow, SpanRow
-from app.tracing.schemas import Money
 
 
 class _FromRow(BaseModel):

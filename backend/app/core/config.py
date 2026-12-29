@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     max_body_bytes: int = Field(default=1024 * 1024, ge=1)
     max_content_chars: int = Field(default=32_000, ge=1)
     ingest_rate_per_key: int = Field(default=200, ge=1)
+    # Longest time for each SQL statement of the analytics endpoints (ADR 0010).
+    analytics_timeout_seconds: int = Field(default=10, ge=1)
     # Read only by `qorvexa-admin bootstrap`, and only while no admin exists (ADR 0006).
     admin_email: str | None = None
     admin_password: SecretStr | None = None

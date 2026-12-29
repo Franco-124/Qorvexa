@@ -21,6 +21,7 @@ Environment variables only. Variables added by later work units are documented h
 | `QORVEXA_INGEST_RATE_PER_KEY` | no | `200` | Ingestion requests per second and API key; bursts can be twice as large |
 | `QORVEXA_MAX_CONTENT_CHARS` | no | `32000` | Longest captured input or output, as JSON text; the rest is cut |
 | `QORVEXA_RUN_MIGRATIONS` | no | `true` | Container only: apply the migrations before the server starts. With any other value, run `alembic upgrade head` yourself |
+| `QORVEXA_ANALYTICS_TIMEOUT_SECONDS` | no | `10` | Longest time for each SQL statement of the analytics endpoints; then they answer `503` |
 | `QORVEXA_ADMIN_EMAIL` | first start | — | Email of the admin that `qorvexa-admin bootstrap` creates |
 | `QORVEXA_ADMIN_PASSWORD` | first start | — | Its password, 12–128 characters. Ignored once the admin exists; change it through the API |
 
