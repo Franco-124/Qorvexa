@@ -91,6 +91,7 @@ Python SDK → FastAPI backend → PostgreSQL → Next.js dashboard. PostgreSQL 
 | [MASTER_SPEC.md](docs/MASTER_SPEC.md) | Authoritative product and technical specification |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, flows, deployment, guarantees |
 | [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Install, TLS, backups, upgrades, troubleshooting |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
 | [RELEASING.md](docs/RELEASING.md) | How a version is published |
 | [PRIVACY.md](docs/PRIVACY.md) | What is stored, for how long, and how to delete it |
 | [SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) | What was checked before v0.1.0, and the accepted risks |

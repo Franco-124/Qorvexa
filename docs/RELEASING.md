@@ -23,10 +23,11 @@ An owner does this once:
 
 ## Release
 
-1. In a pull request, set the version in `sdk/python/pyproject.toml`, `backend/pyproject.toml` and `frontend/package.json`, and
+1. In a pull request, give the version and date to `Unreleased` in `CHANGELOG.md`, and set the version in `sdk/python/pyproject.toml`, `backend/pyproject.toml` and `frontend/package.json`, and
    update the lock files with `uv lock`. A pre-release is `0.1.0rc1` in Python and `0.1.0-rc.1` in npm.
 2. Merge it, and tag that commit: `git tag v0.1.0 && git push origin v0.1.0`.
 3. Approve the environment when the checks pass. A stable version also becomes `latest`; a pre-release does not.
 4. Check it: install the platform with that `QORVEXA_VERSION`, and the SDK with `pip install qorvexa==0.1.0`.
+5. Publish the release in GitHub with its notes from `docs/releases/`, without the line that says that it is a draft.
 
 PyPI never accepts the same version twice. If a release is wrong, publish a new one.
