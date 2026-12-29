@@ -6,14 +6,32 @@ from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
-from pydantic import AwareDatetime, BaseModel, Field, PlainSerializer
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    Field,
+    PlainSerializer,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+)
 
-from app.auth.dependencies import Factory, current_admin
+from app.auth.dependencies import CurrentAdmin, Factory, current_admin
+from app.core.ids import uuid7
 from app.core.timestamps import UtcTimestamp
 from app.pricing import service
+from app.pricing.types import PriceRecord
 
 router = APIRouter(prefix="/pricing", tags=["pricing"], dependencies=[Depends(current_admin)])
 
+_NO_CONTROL_CHARACTERS = r"^[^\x00-\x1f\x7f]*$"
+Provider = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9._-]{0,63}$")]
+ModelName = Annotated[
+    str, StringConstraints(min_length=1, max_length=128, pattern=_NO_CONTROL_CHARACTERS)
+]
+Source = Annotated[
+    str, StringConstraints(min_length=1, max_length=256, pattern=_NO_CONTROL_CHARACTERS)
+]
 Price = Annotated[
     Decimal,
     Field(ge=0, max_digits=18, decimal_places=9, allow_inf_nan=False),
@@ -26,6 +44,23 @@ class Prices(BaseModel):
     cached_input: Price | None = None
     cache_write: Price | None = None
     output: Price
+
+
+class PriceCreate(BaseModel):
+    provider: Provider
+    model: ModelName
+    aliases: Annotated[list[ModelName], Field(max_length=50)] = []
+    prices_per_million: Prices
+    currency: Literal["USD"] = "USD"
+    effective_from: AwareDatetime
+    source: Source
+
+    @field_validator("aliases")
+    @classmethod
+    def _aliases_differ_from_the_model(cls, aliases: list[str], info: ValidationInfo) -> list[str]:
+        if info.data.get("model") in aliases:
+            raise ValueError("must not repeat the model name")
+        return aliases
 
 
 class PriceOut(BaseModel):
@@ -85,3 +120,22 @@ async def get_price(
     provider: str, model: str, factory: Factory, at: AwareDatetime | None = None
 ) -> PriceOut:
     return _to_out(await service.get_price(factory, provider, model, at or datetime.now(UTC)))
+
+
+@router.post("", status_code=201)
+async def add_price(body: PriceCreate, factory: Factory, admin: CurrentAdmin) -> PriceOut:
+    prices = body.prices_per_million
+    price = PriceRecord(
+        id=uuid7(),
+        provider=body.provider,
+        model=body.model,
+        aliases=frozenset(body.aliases),
+        input_per_mtok=prices.input,
+        output_per_mtok=prices.output,
+        cached_input_per_mtok=prices.cached_input,
+        cache_write_per_mtok=prices.cache_write,
+        currency=body.currency,
+        effective_from=body.effective_from,
+        effective_to=None,
+    )
+    return _to_out(await service.add_price(factory, price, body.source, admin.user_id))

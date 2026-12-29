@@ -281,7 +281,7 @@ An execution of an agent or workflow is a span of `kind` `agent` or `workflow`.
 |---|---|---|---|
 | `GET` | `/api/v1/pricing` | Admin | `200 {"data": [PricingRecord]}`; `?provider=&model=&at=<timestamp>&include_history=true` |
 | `GET` | `/api/v1/pricing/{provider}/{model}` | Admin | `200` record in effect now (or at `?at=`); matches aliases; `404` if none |
-| `POST` | `/api/v1/pricing` | Admin | `201` PricingRecord; closes the previous open record for the same model |
+| `POST` | `/api/v1/pricing` | Admin | `201` PricingRecord; closes the previous open record for the same model. Body: the fields below without `id`, `effective_to` and `origin`; `aliases`, `currency`, `cached_input` and `cache_write` are optional |
 
 ```json
 {
@@ -298,9 +298,10 @@ An execution of an agent or workflow is a span of `kind` `agent` or `workflow`.
 }
 ```
 
-Prices above are illustrative. `POST` requires `effective_from` ≥ the current record's `effective_from`; it never edits
-or deletes existing records. `origin` is `catalog` or `admin`. Without `at`, the list holds the prices in effect now;
-`include_history=true` returns every record and ignores `at`.
+Prices above are illustrative. `POST` requires `effective_from` later than the current record's `effective_from`, and aliases
+that no other model of the provider uses; otherwise it returns `409`. It never edits or deletes existing records. Without
+`at`, the list holds the prices in effect now; `include_history=true` returns every record and ignores `at`. `origin` is
+`catalog` or `admin`.
 
 ## 10. Compatibility rules
 
