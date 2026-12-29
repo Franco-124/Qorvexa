@@ -2,10 +2,11 @@
 
 import uuid
 from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal, Self
 
-from sqlalchemy import case, func, select
+from sqlalchemy import Interval, case, func, literal, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -26,7 +27,7 @@ _GROUPS = {
 class CallTotals:
     """Totals of the LLM calls of one group. A sum is ``None`` when no call reported the value."""
 
-    group: tuple[str, ...]
+    group: tuple[str | None, ...]
     requests: int
     errors: int
     cost: Decimal | None
@@ -108,6 +109,51 @@ async def call_totals(
     size = len(groups)
     rows: list[tuple[Any, ...]] = [tuple(row) for row in await session.execute(statement)]
     return [CallTotals(row[:size], *row[size:]) for row in rows]
+
+
+async def call_series(
+    session: AsyncSession,
+    project_id: uuid.UUID,
+    period: TimeRange,
+    filters: Filters,
+    step: timedelta,
+    origin: datetime,
+    group_by: tuple[GroupBy, ...] = (),
+) -> list[tuple[datetime, CallTotals]]:
+    """The totals of each bucket and group that has calls, with the start of the bucket."""
+    groups = [_GROUPS[name] for name in group_by]
+    statement = (
+        select(
+            func.date_bin(literal(step, Interval), SpanRow.start_time, origin).label("bucket"),
+            *groups,
+            *_TOTALS,
+        )
+        .where(SpanRow.kind == "llm", *span_conditions(project_id, period, filters))
+        # By label: a repeated expression would have other parameters, so another meaning.
+        .group_by(text("bucket"), *groups)
+    )
+    size = 1 + len(groups)
+    rows: list[tuple[Any, ...]] = [tuple(row) for row in await session.execute(statement)]
+    return [(row[0], CallTotals(row[1:size], *row[size:])) for row in rows]
+
+
+async def error_types(
+    session: AsyncSession, project_id: uuid.UUID, period: TimeRange, filters: Filters
+) -> list[tuple[str, int]]:
+    """The ten most frequent types among the failed LLM calls."""
+    statement = (
+        select(SpanRow.error_type, func.count())
+        .where(
+            SpanRow.kind == "llm",
+            SpanRow.error_type.is_not(None),
+            *span_conditions(project_id, period, filters),
+        )
+        .group_by(SpanRow.error_type)
+        .order_by(func.count().desc(), SpanRow.error_type)
+        .limit(10)
+    )
+    rows: list[tuple[Any, ...]] = [tuple(row) for row in await session.execute(statement)]
+    return [(name, count) for name, count in rows]
 
 
 async def execution_totals(

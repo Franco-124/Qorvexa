@@ -251,8 +251,10 @@ are not LLM calls.
 
 ## 8. Analytics
 
-All endpoints take `project_id`, the time range and the common filters. Optional `interval` (`1m`, `5m`, `1h`, `1d`) sets
-time-series buckets; by default it is chosen to return about 60 points.
+All endpoints take `project_id`, the time range and the common filters. Optional `interval` (`1m`, `5m`, `15m`,
+`30m`, `1h`, `3h`, `6h`, `12h`, `1d`) sets time-series buckets. By default it is the shortest one that gives at most 60 points,
+or `1d`; one that gives more than 1,500 points is `422`. Buckets start at multiples of the interval in UTC, so the first one can
+start before the range. Buckets without calls are included.
 
 | Method | Path | Query | Success |
 |---|---|---|---|
@@ -314,6 +316,25 @@ An execution of an agent or workflow is a span with its name whose parent does n
   has `workflow_name`, `executions` and `agents` (names). `cost` and `tokens` add up the LLM calls with that name; `latency_ms`
   and `error_rate` are those of the executions. The `provider` and `model` filters choose calls, not executions.
 - A query longer than `QORVEXA_ANALYTICS_TIMEOUT_SECONDS` (default 10) stops and returns `503`.
+
+**Latency** (milliseconds, `null` without calls)
+
+```json
+{
+  "range": { "from": "2026-12-14T12:00:00Z", "to": "2026-12-15T12:00:00Z", "interval": "30m" },
+  "series": [{ "t": "2026-12-14T12:00:00Z", "requests": 48, "avg": 1180.4, "p50": 940.0, "p95": 3020.5, "p99": 6100.0 }]
+}
+```
+
+**Errors** (`top_errors` has at most ten types)
+
+```json
+{
+  "range": { "from": "2026-12-14T12:00:00Z", "to": "2026-12-15T12:00:00Z", "interval": "30m" },
+  "series": [{ "t": "2026-12-14T12:00:00Z", "requests": 48, "errors": 1, "error_rate": 0.0208 }],
+  "top_errors": [{ "error_type": "RateLimitError", "count": 1 }]
+}
+```
 
 ## 9. Pricing
 

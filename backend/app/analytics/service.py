@@ -46,7 +46,7 @@ async def _by_name(
 ) -> dict[str, dict[str, Any]]:
     """The common fields of each agent or workflow: by cost, then those without LLM calls."""
     calls = {
-        row.group[0]: row
+        str(row.group[0]): row
         for row in await call_totals(session, project_id, period, filters, (group_by,))
     }
     executions = {
