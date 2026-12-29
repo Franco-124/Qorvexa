@@ -3,6 +3,13 @@
 It runs the real SDK against the real backend and PostgreSQL while parts of the platform fail, and checks two things: the
 application never notices, and each record is stored once or counted as lost.
 
+| Failure | Expected |
+|---|---|
+| Backend down or silent, then back | Every record is stored once |
+| Database down or silent, then back | The backend stays up; every record is stored once |
+| The answer to a batch is lost | The SDK sends it again; totals do not change |
+| Backend restart | Every record is stored once |
+
 From the root of the repository, with [uv](https://docs.astral.sh/uv/) and a PostgreSQL user that can create databases:
 
 ```bash
