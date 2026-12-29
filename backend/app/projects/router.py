@@ -2,9 +2,9 @@
 
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, TypedDict
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field, StrictBool, StringConstraints
 
 from app.auth.dependencies import AppSettings, Factory, current_admin
@@ -32,6 +32,15 @@ class ProjectCreate(BaseModel):
     retention_days: RetentionDays | None = None
 
 
+class ProjectPatch(TypedDict, total=False):
+    """Only the keys the client sent are present. ``null`` is valid only for retention."""
+
+    name: ProjectName
+    slug: Slug
+    content_capture_enabled: StrictBool
+    retention_days: RetentionDays | None
+
+
 class ProjectOut(BaseModel):
     id: uuid.UUID
     name: str
@@ -41,6 +50,10 @@ class ProjectOut(BaseModel):
     effective_retention_days: int
     created_at: UtcTimestamp
     updated_at: UtcTimestamp
+
+
+class ProjectList(BaseModel):
+    data: list[ProjectOut]
 
 
 def _to_out(project: service.Project, settings: Settings) -> ProjectOut:
@@ -69,3 +82,29 @@ async def create_project(
         now=datetime.now(UTC),
     )
     return _to_out(project, settings)
+
+
+@router.get("")
+async def list_projects(factory: Factory, settings: AppSettings) -> ProjectList:
+    projects = await service.list_projects(factory)
+    return ProjectList(data=[_to_out(project, settings) for project in projects])
+
+
+@router.get("/{project_id}")
+async def get_project(project_id: uuid.UUID, factory: Factory, settings: AppSettings) -> ProjectOut:
+    return _to_out(await service.get_project(factory, project_id), settings)
+
+
+@router.patch("/{project_id}")
+async def update_project(
+    project_id: uuid.UUID, body: ProjectPatch, factory: Factory, settings: AppSettings
+) -> ProjectOut:
+    changes = service.ProjectChanges(**body)
+    project = await service.update_project(factory, project_id, changes, datetime.now(UTC))
+    return _to_out(project, settings)
+
+
+@router.delete("/{project_id}", status_code=202)
+async def delete_project(project_id: uuid.UUID, factory: Factory) -> Response:
+    await service.delete_project(factory, project_id, datetime.now(UTC))
+    return Response(status_code=202)
