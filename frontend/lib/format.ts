@@ -13,3 +13,8 @@ export function formatPrice(amount: string): string {
   const [whole, decimals = ""] = amount.split(".");
   return `$${whole}.${decimals.replace(/0+$/, "").padEnd(2, "0")}`;
 }
+
+/** The same decimal without the zeros at its end, as a person would type it. */
+export function trimDecimal(amount: string): string {
+  return amount.includes(".") ? amount.replace(/\.?0+$/, "") : amount;
+}

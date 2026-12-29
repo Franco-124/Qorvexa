@@ -26,5 +26,12 @@ type ButtonProps = ComponentProps<"button"> &
 /** `asChild` styles the only child (a link, for example) instead of rendering a `<button>`. */
 export function Button({ className, variant, size, asChild = false, ...props }: ButtonProps) {
   const Component = asChild ? Slot : "button";
-  return <Component className={cn(buttonVariants({ variant, size }), className)} {...props} />;
+  return (
+    <Component
+      // The browser default is "submit", which would send the form around a "Cancel".
+      type={asChild ? undefined : "button"}
+      className={cn(buttonVariants({ variant, size }), className)}
+      {...props}
+    />
+  );
 }
