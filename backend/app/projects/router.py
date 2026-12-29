@@ -7,7 +7,7 @@ from typing import Annotated, TypedDict
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field, StrictBool, StringConstraints
 
-from app.auth.dependencies import AppSettings, Factory, current_admin
+from app.auth.dependencies import AppSettings, Factory, KeyCache, current_admin
 from app.core.config import MAX_RETENTION_DAYS, Settings
 from app.core.timestamps import UtcTimestamp
 from app.projects import service
@@ -105,6 +105,6 @@ async def update_project(
 
 
 @router.delete("/{project_id}", status_code=202)
-async def delete_project(project_id: uuid.UUID, factory: Factory) -> Response:
-    await service.delete_project(factory, project_id, datetime.now(UTC))
+async def delete_project(project_id: uuid.UUID, factory: Factory, cache: KeyCache) -> Response:
+    await service.delete_project(factory, cache, project_id, datetime.now(UTC))
     return Response(status_code=202)

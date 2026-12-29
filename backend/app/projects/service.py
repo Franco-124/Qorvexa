@@ -12,6 +12,7 @@ from typing import TypedDict
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import api_keys
 from app.core.database import SessionFactory, transaction
 from app.core.errors import ApiError, ErrorCode, ErrorDetail
 from app.core.ids import uuid7
@@ -140,9 +141,15 @@ async def update_project(
         return _found(await repository.update_project(session, project_id, values))
 
 
-async def delete_project(factory: SessionFactory, project_id: uuid.UUID, now: datetime) -> None:
+async def delete_project(
+    factory: SessionFactory, cache: api_keys.ApiKeyCache, project_id: uuid.UUID, now: datetime
+) -> None:
     """Hide the project and revoke its keys at once. The retention job purges its data."""
-    async with transaction(factory) as session:
-        values = {"deleted_at": now, "updated_at": now}
-        _found(await repository.update_project(session, project_id, values))
-        await repository.revoke_project_keys(session, project_id, now)
+    try:
+        async with transaction(factory) as session:
+            values = {"deleted_at": now, "updated_at": now}
+            _found(await repository.update_project(session, project_id, values))
+            await api_keys.revoke_project_keys(session, project_id, now)
+    finally:
+        # Also when the request is cancelled: the commit may already have happened.
+        cache.clear()

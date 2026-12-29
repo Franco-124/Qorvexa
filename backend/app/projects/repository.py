@@ -7,7 +7,7 @@ from datetime import datetime
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.projects.models import ApiKeyRow, ProjectRow
+from app.projects.models import ProjectRow
 
 # The only workspace of the MVP, created by the first migration (ADR 0007).
 DEFAULT_WORKSPACE_ID = uuid.UUID("00000000-0000-7000-8000-000000000001")
@@ -64,11 +64,3 @@ async def update_project(
         .execution_options(synchronize_session=False)
     )
     return (await session.scalars(statement)).one_or_none()
-
-
-async def revoke_project_keys(session: AsyncSession, project_id: uuid.UUID, now: datetime) -> None:
-    await session.execute(
-        update(ApiKeyRow)
-        .where(ApiKeyRow.project_id == project_id, ApiKeyRow.revoked_at.is_(None))
-        .values(revoked_at=now)
-    )

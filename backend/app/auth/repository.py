@@ -6,7 +6,7 @@ from datetime import datetime
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.models import AdminSession, User
+from app.auth.models import AdminSession, ApiKeyRow, User
 from app.core.ids import uuid7
 
 # Serializes concurrent bootstraps (two replicas starting at once). Arbitrary, stable value.
@@ -122,3 +122,23 @@ async def set_password(
 
 async def get_user(session: AsyncSession, user_id: uuid.UUID) -> User | None:
     return await session.get(User, user_id)
+
+
+async def find_live_api_key(session: AsyncSession, prefix: str) -> ApiKeyRow | None:
+    return await session.scalar(
+        select(ApiKeyRow).where(ApiKeyRow.prefix == prefix, ApiKeyRow.revoked_at.is_(None))
+    )
+
+
+async def touch_api_key(session: AsyncSession, key_id: uuid.UUID, now: datetime) -> None:
+    await session.execute(update(ApiKeyRow).where(ApiKeyRow.id == key_id).values(last_used_at=now))
+
+
+async def revoke_project_api_keys(
+    session: AsyncSession, project_id: uuid.UUID, now: datetime
+) -> None:
+    await session.execute(
+        update(ApiKeyRow)
+        .where(ApiKeyRow.project_id == project_id, ApiKeyRow.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
