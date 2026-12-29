@@ -71,3 +71,9 @@ QORVEXA_DATABASE_URL=postgresql+asyncpg://qorvexa:qorvexa@localhost:5432/qorvexa
 ```
 
 CI runs the same commands against a PostgreSQL 16 service ([`backend.yml`](../.github/workflows/backend.yml)).
+
+## Price catalog
+
+`app/pricing/catalogs/<version>.json` holds the default prices, loaded at startup. To change prices, add a file with a new
+version and only the prices that change, each with its `effective_from` and official `source`. Never edit a released file:
+installations that loaded it will not read it again.
