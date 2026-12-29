@@ -92,17 +92,17 @@ async def test_negative_prices_are_rejected(connection: AsyncConnection, column:
 
 async def test_catalog_version_must_exist(connection: AsyncConnection) -> None:
     with pytest.raises(IntegrityError, match="pricing_records_catalog_version_fkey"):
-        await _price(connection, catalog_version="2026.12.1")
+        await _price(connection, catalog_version="1999.1.1")
 
 
 async def test_catalog_rows_reference_their_version(connection: AsyncConnection) -> None:
     await insert_row(
         connection,
         "pricing_catalog_versions",
-        {"version": "2026.12.1", "source": "pricing/catalog.json", "record_count": 1},
+        {"version": "1999.1.1", "source": "pricing/catalog.json", "record_count": 1},
     )
 
-    await _price(connection, catalog_version="2026.12.1")
+    await _price(connection, catalog_version="1999.1.1")
 
 
 TIER = {

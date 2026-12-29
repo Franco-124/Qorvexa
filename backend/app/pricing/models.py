@@ -1,4 +1,4 @@
-"""ORM model of ``pricing_records``. Used only by ``app.pricing.repository``."""
+"""ORM models of the pricing registry. Used only by ``app.pricing.repository``."""
 
 import uuid
 from datetime import datetime
@@ -9,6 +9,16 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
+
+
+class CatalogVersionRow(Base):
+    """``loaded_at`` is left to its database default."""
+
+    __tablename__ = "pricing_catalog_versions"
+
+    version: Mapped[str] = mapped_column(primary_key=True)
+    source: Mapped[str]
+    record_count: Mapped[int]
 
 
 class PricingRow(Base):

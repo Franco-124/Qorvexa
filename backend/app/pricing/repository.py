@@ -6,7 +6,7 @@ from datetime import datetime
 from sqlalchemy import ColumnElement, and_, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.pricing.models import PricingRow
+from app.pricing.models import CatalogVersionRow, PricingRow
 
 # Serializes writers, so that the alias check cannot race. Arbitrary, stable value.
 _WRITE_LOCK_KEY = 0x51_56_58_50  # "QVXP"
@@ -81,3 +81,25 @@ async def close_open_price(session: AsyncSession, provider: str, model: str, at:
 async def insert_price(session: AsyncSession, row: PricingRow) -> None:
     session.add(row)
     await session.flush()
+
+
+async def catalog_loaded(session: AsyncSession, version: str) -> bool:
+    return await session.get(CatalogVersionRow, version) is not None
+
+
+async def insert_catalog_version(session: AsyncSession, row: CatalogVersionRow) -> None:
+    session.add(row)
+    await session.flush()
+
+
+async def catalog_must_skip(
+    session: AsyncSession, provider: str, model: str, start: datetime
+) -> bool:
+    """Whether the model has an admin price after ``start``, or any price that starts later."""
+    from_admin = and_(PricingRow.catalog_version.is_(None), _ends_after(start))
+    statement = select(PricingRow.id).where(
+        PricingRow.provider == provider,
+        PricingRow.model == model,
+        or_(from_admin, PricingRow.effective_from >= start),
+    )
+    return (await session.scalars(statement.limit(1))).first() is not None

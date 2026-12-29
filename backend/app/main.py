@@ -17,6 +17,7 @@ from app.core.middleware import RequestContextMiddleware
 from app.core.version import app_version
 from app.ingestion.rate_limit import TokenBuckets
 from app.ingestion.router import router as ingestion_router
+from app.pricing.catalog import catalogs_loaded
 from app.pricing.router import router as pricing_router
 from app.projects.keys_router import router as keys_router
 from app.projects.router import router as projects_router
@@ -30,10 +31,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     configure_logging(settings.log_level)
     engine = create_engine(settings)
+    session_factory = create_session_factory(engine)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        yield
+        async with catalogs_loaded(session_factory):
+            yield
         await engine.dispose()
 
     app = FastAPI(
@@ -47,7 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.engine = engine
-    app.state.session_factory = create_session_factory(engine)
+    app.state.session_factory = session_factory
     app.state.login_limiter = SlidingWindowLimiter(LOGIN_ATTEMPTS_PER_MINUTE, 60)
     app.state.api_key_cache = ApiKeyCache()
     app.state.ingest_limiter = TokenBuckets(settings.ingest_rate_per_key)

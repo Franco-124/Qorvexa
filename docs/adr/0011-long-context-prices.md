@@ -23,13 +23,13 @@ which usually cost more than input.
 - A cache price missing in the tier falls back to the **tier's** input price and makes the cost `estimated`.
 - An `estimated` cost is an approximation, not an upper bound. This replaces that wording in ADR 0004.
 - `cost_method` stays `v1`: no cost has been stored before this change, and records without a tier give the same result.
-- Cache writes keep one price per tier. When a provider has one per lifetime, the catalog uses its default lifetime.
+- Cache writes keep one price per tier. When a provider has one per lifetime, the catalog uses the shortest one.
 
 ## Consequences
 
 - Long calls get their real cost and stay reproducible from usage, price record and method.
 - Migration `0002` adds nullable columns, so existing records keep their meaning.
-- Cache writes with a longer lifetime than the default are priced too low, because usage does not report the lifetime.
+- Cache writes with a longer lifetime are priced too low, because usage does not report the lifetime.
 - A provider with three or more tiers needs a new decision.
 
 ## Alternatives considered

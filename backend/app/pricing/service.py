@@ -1,7 +1,7 @@
 """Pricing registry rules: append-only prices, one per model at any instant (ADR 0004)."""
 
 import uuid
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -12,7 +12,7 @@ from app.core.database import SessionFactory, transaction
 from app.core.errors import ApiError, ErrorCode, ErrorDetail
 from app.pricing import repository
 from app.pricing.engine import select_price
-from app.pricing.models import PricingRow
+from app.pricing.models import CatalogVersionRow, PricingRow
 from app.pricing.types import LongContextPrice, PriceRecord
 
 _NO_OVERLAP_CONSTRAINT = "ex_pricing_records_no_overlap"
@@ -157,3 +157,32 @@ async def add_price(
             "must be later than the start of the current price",
         ) from None
     return _to_registered(row)
+
+
+async def load_catalog(
+    factory: SessionFactory, version: str, file: str, prices: Sequence[tuple[PriceRecord, str]]
+) -> int | None:
+    """Insert the ``(price, source)`` pairs of a catalog once; ``None`` if it was loaded before.
+
+    Admin prices win: a model or alias that they already cover is left out. Returns how many
+    prices were inserted.
+    """
+    async with transaction(factory) as session:
+        await repository.lock_writes(session)
+        if await repository.catalog_loaded(session, version):
+            return None
+        rows = []
+        for price, source in prices:
+            name, start = (price.provider, price.model), price.effective_from
+            if await repository.catalog_must_skip(session, *name, start):
+                continue
+            if await repository.alias_taken(session, *name, price.aliases, start):
+                continue
+            rows.append(_to_row(price, source, catalog_version=version))
+        await repository.insert_catalog_version(
+            session, CatalogVersionRow(version=version, source=file, record_count=len(rows))
+        )
+        for row in rows:
+            await repository.close_open_price(session, row.provider, row.model, row.effective_from)
+            await repository.insert_price(session, row)
+    return len(rows)

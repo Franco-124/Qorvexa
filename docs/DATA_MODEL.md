@@ -205,8 +205,12 @@ price per model at any instant. A GIN index on `aliases` serves alias lookups.
 | `record_count` | `integer` | |
 | `loaded_at` | `timestamptz` | |
 
-On startup the backend loads any catalog version it has not loaded yet. Loading only inserts; it never modifies records
-added by the operator.
+On startup the backend loads any catalog version it has not loaded yet, from `backend/app/pricing/catalogs/`, and keeps
+trying while the database is not ready. A new version closes the previous catalog price of a model. It never modifies
+records added by the operator, and leaves out models and aliases they already cover.
+
+The catalog has the current text models of OpenAI and Anthropic, at standard global prices. Prices start on the date they
+were checked against the provider's page: spans that started earlier have cost `unavailable`.
 
 ## 6. Data lifecycle
 
