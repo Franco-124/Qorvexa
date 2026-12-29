@@ -2,10 +2,18 @@ name: backend
 
 on:
   pull_request:
-    paths: ["backend/**", ".github/workflows/backend.yml"]
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend.yml"
+      # Compared with the code by the tests.
+      - "docs/API_CONTRACTS.md"
   push:
     branches: [main]
-    paths: ["backend/**", ".github/workflows/backend.yml"]
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend.yml"
+      # Compared with the code by the tests.
+      - "docs/API_CONTRACTS.md"
 
 permissions:
   contents: read
