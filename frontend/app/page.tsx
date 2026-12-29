@@ -1,5 +1,7 @@
 import Image from "next/image";
 
+import { Button } from "@/components/ui/button";
+
 const REPOSITORY_URL = "https://github.com/Franco-124/Qorvexa";
 
 export default function HomePage() {
@@ -12,9 +14,9 @@ export default function HomePage() {
           The dashboard is under construction. The API is available under <code>/api/v1</code>.
         </p>
       </div>
-      <a href={REPOSITORY_URL} className="text-primary underline underline-offset-4">
-        Follow the progress on GitHub
-      </a>
+      <Button asChild variant="outline">
+        <a href={REPOSITORY_URL}>Follow the progress on GitHub</a>
+      </Button>
     </main>
   );
 }

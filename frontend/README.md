@@ -4,13 +4,13 @@ Next.js dashboard of [Qorvexa](https://github.com/Franco-124/Qorvexa). Its struc
 [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md#43-dashboard) and its visual identity in
 [`assets/brand/README.md`](../assets/brand/README.md).
 
-> **Status:** pre-alpha, being built in Phase 3. Today it is the skeleton: design tokens and the API proxy.
+> **Status:** pre-alpha, being built in Phase 3. Today it is the skeleton: design tokens, base components and the API proxy.
 
 ## Configuration
 
 | Variable | Required | Default | Meaning |
 |---|---|---|---|
-| `QORVEXA_BACKEND_URL` | no | `http://localhost:8000` | Backend that receives `/api/*`. Read when the server runs, not when it is built |
+| `QORVEXA_BACKEND_URL` | no | `http://localhost:8000` | Origin (scheme, host and port, without a path) of the backend that receives `/api/*`. Read when the server runs, not when it is built |
 
 ## Development
 
