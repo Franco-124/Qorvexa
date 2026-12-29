@@ -7,6 +7,8 @@ on:
       - ".github/workflows/backend.yml"
       # Compared with the code by the tests.
       - "docs/API_CONTRACTS.md"
+      - "docs/EVENT_SCHEMA.md"
+      - "docs/schemas/**"
   push:
     branches: [main]
     paths:
@@ -14,6 +16,8 @@ on:
       - ".github/workflows/backend.yml"
       # Compared with the code by the tests.
       - "docs/API_CONTRACTS.md"
+      - "docs/EVENT_SCHEMA.md"
+      - "docs/schemas/**"
 
 permissions:
   contents: read

@@ -5,7 +5,9 @@
 - **Decisions:** [ADR 0002](adr/0002-span-centric-event-model.md) (span-centric model), [ADR 0003](adr/0003-identifiers-and-idempotency.md) (IDs), [ADR 0004](adr/0004-cost-accounting.md) (usage and cost)
 
 This is the contract every SDK (Python now, TypeScript later) must produce. A machine-readable JSON Schema
-(`schemas/event-v1.schema.json`) is generated from the backend's Pydantic models in Phase 2 and checked in CI against this document.
+([`schemas/event-v1.schema.json`](schemas/event-v1.schema.json)) is generated from the backend's Pydantic models. CI checks
+that the file, the models and the tables below agree. The schema does not express every rule: dates, sizes in bytes and
+rules between fields are only described here.
 
 ## 1. Envelope
 
