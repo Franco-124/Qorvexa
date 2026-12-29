@@ -29,7 +29,11 @@ const OVERVIEW: Overview = {
     latency_ms: { avg: 1180.4, p50: 940, p95: 3020.5, p99: 6100 },
     error_rate: 0.0208,
   },
-  series: [],
+  series: [
+    { t: "2026-12-14T12:00:00Z", cost: "0.2610000000", tokens: 25_000, requests: 48, errors: 1 },
+    { t: "2026-12-14T12:30:00Z", cost: null, tokens: null, requests: 1, errors: 0 },
+    { t: "2026-12-14T13:00:00Z", cost: "0.0000000000", tokens: 0, requests: 0, errors: 0 },
+  ],
   by_provider: [{ provider: "openai", requests: 48, cost: "18.4200000000" }],
   by_model: [
     { provider: "openai", model: "big", requests: 45, cost: "18.4200000000" },
@@ -111,7 +115,25 @@ describe("OverviewPanel", () => {
 
     expect(within(models).getByText("cost unavailable")).toBeVisible();
     expect(within(traces).getByText("unavailable")).toBeVisible();
-    expect(document.body).not.toHaveTextContent("$0");
+    expect(within(models).queryByText(/\$0/)).toBeNull();
+    expect(within(traces).queryByText(/\$0/)).toBeNull();
+  });
+
+  it("has the values of every chart in a table", async () => {
+    show(async () => OVERVIEW);
+    const values = async (title: string) =>
+      within(await screen.findByRole("table", { name: title, hidden: true }))
+        .getAllByRole("row", { hidden: true })
+        .slice(1)
+        .map((row) => row.lastElementChild?.textContent);
+
+    expect(await values("Cost over time")).toEqual(["$0.261", "Cost unavailable", "$0.00"]);
+    expect(await values("Tokens over time")).toEqual(["25K tokens", "Usage unknown", "0 tokens"]);
+    expect(await values("Requests over time")).toEqual([
+      "48 requests (1 failed)",
+      "1 request",
+      "0 requests",
+    ]);
   });
 
   it("explains how to start when there is no data", async () => {

@@ -11,6 +11,7 @@ import { useProjectData } from "@/lib/use-project-data";
 import { cn } from "@/lib/utils";
 
 import { Distribution } from "./distribution";
+import { OverviewCharts } from "./overview-charts";
 import { RecentTraces } from "./recent-traces";
 
 export function OverviewPanel() {
@@ -24,6 +25,7 @@ export function OverviewPanel() {
       className={cn("space-y-4 transition-opacity", isPlaceholderData && "opacity-60")}
     >
       <Totals totals={data.totals} />
+      {data.totals.requests > 0 && <OverviewCharts series={data.series} />}
       {data.totals.requests > 0 && (
         <div className="grid gap-4 lg:grid-cols-2">
           <Distribution
