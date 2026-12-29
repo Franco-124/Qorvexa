@@ -6,6 +6,7 @@ const SECTIONS = [
   { label: "Projects", href: "/settings/projects" },
   { label: "General", href: "/settings/general" },
   { label: "API keys", href: "/settings/api-keys" },
+  { label: "Pricing", href: "/settings/pricing" },
   { label: "Account", href: "/settings/account" },
 ];
 
