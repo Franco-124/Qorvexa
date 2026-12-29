@@ -5,4 +5,24 @@ updates:
     schedule:
       interval: weekly
     labels: ["type:chore", "area:ci"]
-# pip (sdk/python, backend) and npm (frontend) entries are added when those directories exist.
+  - package-ecosystem: uv
+    directories: ["/backend", "/sdk/python", "/e2e"]
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        update-types: [minor, patch]
+    labels: ["type:chore"]
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    groups:
+      dashboard:
+        update-types: [minor, patch]
+    labels: ["type:chore"]
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: weekly
+    labels: ["type:chore"]

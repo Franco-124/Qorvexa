@@ -23,6 +23,8 @@ def _incoming_request_id(scope: Scope) -> str | None:
 class RequestContextMiddleware:
     """Assign a request ID, echo it on every response, log the request, catch unhandled errors.
 
+    Responses have private data, and once a new API key, so nothing may store them.
+
     Unhandled exceptions are turned into ``500 internal_error`` here rather than in a FastAPI
     exception handler, because those run outside the middleware stack, after the request ID
     is gone.
@@ -46,7 +48,10 @@ class RequestContextMiddleware:
             if message["type"] == "http.response.start":
                 response_started = True
                 status = message["status"]
-                MutableHeaders(scope=message)[REQUEST_ID_HEADER] = request_id
+                headers = MutableHeaders(scope=message)
+                headers[REQUEST_ID_HEADER] = request_id
+                headers["Cache-Control"] = "no-store"
+                headers["X-Content-Type-Options"] = "nosniff"
             await send(message)
 
         try:

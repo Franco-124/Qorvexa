@@ -196,6 +196,7 @@ docker compose up -d
 | Reading another project | Repository functions require `project_id`; tests assert isolation for every endpoint |
 | Stolen database dump | API keys and session tokens stored as hashes; admin password with Argon2id |
 | Exposed dashboard | Mandatory admin login; `HttpOnly` + `SameSite=Lax` cookie; CSRF header + `Origin` check |
+| Injected scripts, clickjacking | Content Security Policy with a nonce for each page; no page can be in a frame |
 | Oversized or flooding clients | Body limit (1 MiB), batch limit (500 records), per-key token bucket, per-field length limits |
 | Secrets in logs | Log filter redacts `Authorization`, cookies and any `qvx_` token; payloads are never logged |
 

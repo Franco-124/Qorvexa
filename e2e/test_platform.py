@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from playwright.sync_api import BrowserContext, Page, expect, sync_playwright
+from playwright.sync_api import BrowserContext, ConsoleMessage, Page, expect, sync_playwright
 
 from fake_openai import fake_openai
 
@@ -89,6 +89,9 @@ def test_the_first_trace_of_an_application_is_in_the_api_and_the_dashboard(
     run = secrets.token_hex(3)  # the test can run again on the same installation
     support, other = f"Support {run}", f"Other {run}"
     page = context.new_page()
+    # The console also has what the Content Security Policy blocks.
+    console: list[ConsoleMessage] = []
+    page.on("console", console.append)
     _log_in(page)
     _create_project(page, other)
     _create_project(page, support)
@@ -117,3 +120,11 @@ def test_the_first_trace_of_an_application_is_in_the_api_and_the_dashboard(
     expect(selected).to_contain_text("$0.002865 (calculated)")
     # Prompts are only stored when both the SDK and the project allow it (ADR 0008).
     expect(page.get_by_text("Where is my order?")).to_have_count(0)
+
+    for name in ("Models", "Agents", "Workflows", "Settings", "General", "Account", "Pricing"):
+        link = page.get_by_role("link", name=name, exact=True)
+        link.click()
+        expect(link).to_have_attribute("aria-current", "page")
+        page.reload()
+        expect(page.get_by_role("heading", level=1)).to_be_visible()
+    assert [message.text for message in console if message.type == "error"] == []
