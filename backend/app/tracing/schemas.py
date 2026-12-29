@@ -54,6 +54,12 @@ class TraceDetail(TraceSummary):
     metadata: dict[str, Any]
 
 
+class TracePage(BaseModel):
+    data: list[TraceSummary]
+    next_cursor: str | None
+    has_more: bool
+
+
 def _tokens(row: TraceRow) -> TraceTokens:
     all_unknown = row.usage_unknown_count == row.llm_call_count > 0
 
@@ -91,6 +97,10 @@ def _summary_fields(row: TraceRow, providers: Sequence[str]) -> dict[str, Any]:
         "tokens": _tokens(row),
         "cost": _cost(row),
     }
+
+
+def to_summary(row: TraceRow, providers: Sequence[str]) -> TraceSummary:
+    return TraceSummary(**_summary_fields(row, providers))
 
 
 def to_detail(row: TraceRow, providers: Sequence[str]) -> TraceDetail:

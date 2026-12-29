@@ -1,7 +1,7 @@
 """Traces read API (API_CONTRACTS §7)."""
 
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -26,6 +26,9 @@ class Reader:
         response = self.client.get(path, params=query)  # type: ignore[arg-type]
         assert response.status_code == 200, response.text
         return response.json()
+
+    def names(self, **params: object) -> list[str]:
+        return [trace["name"] for trace in self.get(TRACES, **params)["data"]]
 
     def add(self, *records: dict[str, Any]) -> None:
         response = self.sender.send(*records)
@@ -65,7 +68,7 @@ def test_a_summary_has_the_totals_of_the_trace(reader: Reader) -> None:
     )
     reader.add(root, _call(root, "0.25"), _call(root, None, provider="anthropic"))
 
-    detail = reader.get(f"{TRACES}/{root['trace_id']}")
+    page = reader.get()
 
     start = datetime.fromisoformat(root["start_time"]).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     summary = {
@@ -96,6 +99,8 @@ def test_a_summary_has_the_totals_of_the_trace(reader: Reader) -> None:
             "complete": False,
         },
     }
+    assert page == {"data": [summary], "next_cursor": None, "has_more": False}
+    detail = reader.get(f"{TRACES}/{root['trace_id']}")
     assert detail == {**summary, "root_span_id": root["span_id"], "metadata": {"tier": "gold"}}
 
 
@@ -104,7 +109,7 @@ def test_unknown_totals_are_null_and_never_zero(reader: Reader) -> None:
     call = _call(unknown, None, usage=None)
     reader.add(unknown, call, free)
 
-    first, second = (reader.get(f"{TRACES}/{root['trace_id']}") for root in (unknown, free))
+    first, second = reader.get()["data"]
 
     assert first["cost"]["amount"] is None
     assert (first["tokens"]["input"], first["tokens"]["output"]) == (None, None)
@@ -113,7 +118,71 @@ def test_unknown_totals_are_null_and_never_zero(reader: Reader) -> None:
     assert second["tokens"]["input"] == 0
 
 
-@pytest.mark.parametrize("path", [f"{TRACES}/{{id}}", f"{TRACES}/{{id}}/spans"])
+def test_pages_cover_every_trace_once_in_order(reader: Reader) -> None:
+    shared = [_root(f"t{i}", age_minutes=5, duration=i % 3) for i in range(7)]  # same start time
+    reader.add(*shared, _root("t7", 1, 9), _root("t8", 9, 1))
+    calls = [_call(root, f"0.{i % 3}") for i, root in enumerate(shared)]
+    reader.add(*calls)
+    fields: dict[str, Callable[[dict[str, Any]], Any]] = {
+        "-start_time": lambda trace: trace["start_time"],
+        "start_time": lambda trace: trace["start_time"],
+        "-duration": lambda trace: trace["duration_ms"],
+        "-cost": lambda trace: trace["cost"]["amount"],
+    }
+
+    for sort, field in fields.items():
+        seen, cursor, pages = [], None, 0
+        while pages == 0 or cursor:
+            page = reader.get(TRACES, sort=sort, limit=2, **({"cursor": cursor} if cursor else {}))
+            assert page["has_more"] is (page["next_cursor"] is not None)
+            seen += page["data"]
+            cursor, pages = page["next_cursor"], pages + 1
+        assert pages == 5
+        assert len({trace["trace_id"] for trace in seen}) == 9
+        values = [field(trace) for trace in seen]
+        assert values == sorted(values, reverse=sort.startswith("-"))
+
+
+def test_a_new_trace_does_not_shift_the_next_page(reader: Reader) -> None:
+    reader.add(_root("a", 3), _root("b", 2))
+    cursor = reader.get(limit=1)["next_cursor"]
+
+    reader.add(_root("new", 1))
+
+    assert reader.names(limit=1, cursor=cursor) == ["a"]
+
+
+def test_filters_narrow_the_list(reader: Reader) -> None:
+    gold = _root("gold", 1, agent_name="a1", environment="prod", metadata={"tier": "gold", "n": 1})
+    error = {"type": "E", "message": None}
+    failed = _root("failed", 2, workflow_name="w1", status="error", error=error)
+    child = _call(failed, None, provider="anthropic", model="claude")
+    reader.add(gold, _call(gold, None), failed, {**child, "metadata": {"step": "x"}})
+
+    def names(**params: str) -> list[str]:
+        return reader.names(**params)
+
+    assert names() == ["gold", "failed"]
+    assert names(agent="a1") == names(environment="prod") == names(status="success") == ["gold"]
+    assert names(workflow="w1") == names(status="error") == names(model="claude") == ["failed"]
+    assert names(provider="openai") == ["gold"]
+    assert names(provider="openai", model="claude") == []  # both on the same call
+    assert names(**{"metadata.tier": "gold", "provider": "openai"}) == ["gold"]
+    assert names(**{"metadata.step": "x"}) == ["failed"]
+    assert names(**{"metadata.n": "1"}) == []  # a number, not the string "1"
+
+
+def test_the_time_range_selects_by_start_time(reader: Reader) -> None:
+    reader.add(_root("recent", 5), _root("old", 60 * 48))
+    old = NOW - timedelta(hours=48)
+
+    assert reader.names() == ["recent"]
+    assert reader.names(**{"from": (old - timedelta(hours=1)).isoformat()}) == ["recent", "old"]
+    assert reader.names(**{"from": old.isoformat(), "to": NOW.isoformat()}) == ["recent", "old"]
+    assert reader.names(to=old.isoformat()) == []  # the end is exclusive
+
+
+@pytest.mark.parametrize("path", [TRACES, f"{TRACES}/{{id}}", f"{TRACES}/{{id}}/spans"])
 def test_every_endpoint_is_isolated_by_project(reader: Reader, path: str) -> None:
     root = _root("private")
     reader.add(root)
@@ -124,12 +193,28 @@ def test_every_endpoint_is_isolated_by_project(reader: Reader, path: str) -> Non
         return reader.client.get(url, params={"project_id": project_id} if project_id else {})
 
     foreign = get(other)
-    assert foreign.status_code == 404
+    assert foreign.status_code == 404 or foreign.json()["data"] == []
     assert get(str(uuid.uuid4())).status_code == 404
     assert get(None).status_code == 422
     reader.client.cookies.clear()
     assert get(str(reader.sender.project_id)).status_code == 401
     assert reader.sender.client.get(url, params={"project_id": other}).status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("params", "status"),
+    [
+        ({"sort": "name"}, 400),
+        ({"cursor": "nope"}, 400),
+        ({"limit": 0}, 422),
+        ({"limit": 201}, 422),
+        ({"status": "incomplete"}, 400),
+    ],
+)
+def test_invalid_parameters(reader: Reader, params: dict[str, object], status: int) -> None:
+    query = {"project_id": str(reader.sender.project_id), **params}
+
+    assert reader.client.get(TRACES, params=query).status_code == status  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("trace_id", ["0" * 31, "Z" * 32, "%00" * 32, "f" * 32])

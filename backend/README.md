@@ -5,7 +5,7 @@ FastAPI modular monolith that serves the ingestion, management and analytics API
 [`docs/API_CONTRACTS.md`](../docs/API_CONTRACTS.md); its structure is described in
 [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md#42-backend).
 
-> **Status:** pre-alpha, being built in Phase 2. Today it serves the health endpoints, admin authentication (`/api/v1/auth/*`), projects with their API keys (`/api/v1/projects`), prices (`/api/v1/pricing`) and ingestion (`/api/v1/events`), and owns the database schema.
+> **Status:** pre-alpha, being built in Phase 2. Today it serves the health endpoints, admin authentication (`/api/v1/auth/*`), projects with their API keys (`/api/v1/projects`), prices (`/api/v1/pricing`), ingestion (`/api/v1/events`) and traces (`/api/v1/traces`), and owns the database schema.
 
 ## Configuration
 
