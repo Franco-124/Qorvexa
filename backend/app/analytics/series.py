@@ -90,7 +90,9 @@ async def latency(
 ) -> LatencySeries:
     interval = choose(period, requested)
     async with limited_transaction(factory, timeout_seconds) as session:
-        rows = await call_series(session, project_id, period, filters, STEPS[interval], ORIGIN)
+        rows = await call_series(
+            session, project_id, period, filters, STEPS[interval], ORIGIN, latency=True
+        )
     series = filled(buckets(period, interval), dict(rows), _latency_point)
     return LatencySeries(range=SeriesRange.of(period, interval), series=series)
 

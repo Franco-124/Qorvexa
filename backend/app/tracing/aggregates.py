@@ -25,7 +25,10 @@ _GROUPS = {
 
 @dataclass(frozen=True, slots=True)
 class CallTotals:
-    """Totals of the LLM calls of one group. A sum is ``None`` when no call reported the value."""
+    """Totals of the LLM calls of one group. A sum is ``None`` when no call reported the value.
+
+    The latencies are ``None`` too when the query did not ask for them.
+    """
 
     group: tuple[str | None, ...]
     requests: int
@@ -38,14 +41,14 @@ class CallTotals:
     cached_input_tokens: int | None
     reasoning_tokens: int | None
     usage_unknown: int
-    latency_avg: float | None
-    latency_p50: float | None
-    latency_p95: float | None
-    latency_p99: float | None
+    latency_avg: float | None = None
+    latency_p50: float | None = None
+    latency_p95: float | None = None
+    latency_p99: float | None = None
 
     @classmethod
     def empty(cls, *group: str) -> Self:
-        return cls(group, 0, 0, None, 0, 0, None, None, None, None, 0, None, None, None, None)
+        return cls(group, 0, 0, None, 0, 0, None, None, None, None, 0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,7 +74,8 @@ _LATENCY = (
     *(func.percentile_cont(q).within_group(SpanRow.duration_ms) for q in (0.5, 0.95, 0.99)),
 )
 _USAGE_UNKNOWN = SpanRow.input_tokens.is_(None) | SpanRow.output_tokens.is_(None)
-# In the order of the fields of ``CallTotals``, after ``group``.
+# In the order of the fields of ``CallTotals``, after ``group`` and before the latencies.
+# Percentiles sort every call, so they cost more than all the rest: only some pages ask for them.
 _TOTALS = (
     func.count(),
     _ERRORS,
@@ -83,7 +87,6 @@ _TOTALS = (
     func.sum(SpanRow.cached_input_tokens),
     func.sum(SpanRow.reasoning_tokens),
     func.count(case((_USAGE_UNKNOWN, 1))),
-    *_LATENCY,
 )
 
 
@@ -95,11 +98,12 @@ async def call_totals(
     group_by: tuple[GroupBy, ...] = (),
     *,
     unnamed: bool = False,
+    latency: bool = False,
 ) -> list[CallTotals]:
     """One row per group, the most expensive first. ``unnamed`` adds the calls without a group."""
     groups = [_GROUPS[name] for name in group_by]
     statement = (
-        select(*groups, *_TOTALS)
+        select(*groups, *_TOTALS, *(_LATENCY if latency else ()))
         .where(
             SpanRow.kind == "llm",
             *span_conditions(project_id, period, filters),
@@ -121,6 +125,8 @@ async def call_series(
     step: timedelta,
     origin: datetime,
     group_by: tuple[GroupBy, ...] = (),
+    *,
+    latency: bool = False,
 ) -> list[tuple[datetime, CallTotals]]:
     """The totals of each bucket and group that has calls, with the start of the bucket."""
     groups = [_GROUPS[name] for name in group_by]
@@ -129,6 +135,7 @@ async def call_series(
             func.date_bin(literal(step, Interval), SpanRow.start_time, origin).label("bucket"),
             *groups,
             *_TOTALS,
+            *(_LATENCY if latency else ()),
         )
         .where(SpanRow.kind == "llm", *span_conditions(project_id, period, filters))
         # By label: a repeated expression would have other parameters, so another meaning.

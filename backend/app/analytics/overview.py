@@ -91,7 +91,7 @@ async def overview(
 ) -> Overview:
     interval = choose(period, requested)
     async with limited_transaction(factory, timeout_seconds) as session:
-        (total,) = await call_totals(session, project_id, period, filters)
+        (total,) = await call_totals(session, project_id, period, filters, latency=True)
         points = await call_series(session, project_id, period, filters, STEPS[interval], ORIGIN)
         providers = await call_totals(session, project_id, period, filters, ("provider",))
         models = await call_totals(session, project_id, period, filters, ("provider", "model"))
