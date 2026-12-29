@@ -14,7 +14,8 @@ from app.tracing.models import SpanRow, TraceRow
 from tests.ingestion import sender, span
 
 NOW = datetime.now(UTC)
-HOUR = TimeRange(NOW - timedelta(hours=1), NOW + timedelta(minutes=1))
+# It ends late: the suite can take minutes between this import and the test.
+HOUR = TimeRange(NOW - timedelta(hours=1), NOW + timedelta(hours=1))
 ANY = Filters(None, None, None, None, None, None, {})
 
 
