@@ -7,6 +7,9 @@ import { projectPath } from "@/lib/project-path";
 const SECTIONS = [
   { label: "Overview", section: "overview" },
   { label: "Traces", section: "traces" },
+  { label: "Models", section: "models" },
+  { label: "Agents", section: "agents" },
+  { label: "Workflows", section: "workflows" },
 ];
 
 export function MainNav() {
