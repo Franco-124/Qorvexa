@@ -7,11 +7,12 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import ColumnElement, UnaryExpression, and_, exists, func, or_, select
+from sqlalchemy import ColumnElement, UnaryExpression, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.query import Filters, TimeRange
+from app.tracing.filters import trace_conditions
 from app.tracing.models import SpanEventRow, SpanRow, TraceRow
 
 SortValue = datetime | Decimal | float
@@ -50,32 +51,6 @@ ORDERS: Mapping[str, Order] = {
 }
 
 
-def _has_span(*conditions: ColumnElement[bool]) -> ColumnElement[bool]:
-    return exists().where(
-        SpanRow.project_id == TraceRow.project_id,
-        SpanRow.trace_id == TraceRow.trace_id,
-        *conditions,
-    )
-
-
-def _matches(filters: Filters) -> list[ColumnElement[bool]]:
-    """Agent, workflow, environment and status are those of the trace; the rest, of any span."""
-    of_trace = (
-        (TraceRow.agent_name, filters.agent),
-        (TraceRow.workflow_name, filters.workflow),
-        (TraceRow.environment, filters.environment),
-        (TraceRow.status, filters.status),
-    )
-    of_call = ((SpanRow.provider, filters.provider), (SpanRow.model, filters.model))
-    conditions = [column == value for column, value in of_trace if value is not None]
-    call = [column == value for column, value in of_call if value is not None]
-    if call:
-        conditions.append(_has_span(*call))
-    if filters.metadata:
-        conditions.append(_has_span(SpanRow.span_metadata.contains(dict(filters.metadata))))
-    return conditions
-
-
 async def list_traces(
     session: AsyncSession,
     project_id: uuid.UUID,
@@ -87,12 +62,7 @@ async def list_traces(
 ) -> Sequence[TraceRow]:
     statement = (
         select(TraceRow)
-        .where(
-            TraceRow.project_id == project_id,
-            TraceRow.start_time >= period.start,
-            TraceRow.start_time < period.end,
-            *_matches(filters),
-        )
+        .where(*trace_conditions(project_id, period, filters))
         .order_by(*order.clauses())
         .limit(limit)
     )
