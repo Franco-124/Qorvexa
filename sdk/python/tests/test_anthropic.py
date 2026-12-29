@@ -202,6 +202,25 @@ def test_async_stream_helper_is_recorded() -> None:
     assert span["llm"]["usage"] == CACHE_USAGE  # type: ignore[index]
 
 
+@pytest.mark.parametrize("helper", [True, False])
+def test_output_tokens_of_an_abandoned_stream_are_unknown(helper: bool) -> None:
+    """The first event says 1 output token, long before the real number is known."""
+    qx = RecordingClient()
+    client = instrument_anthropic(_sync(reply("anthropic/message_stream.sse")), qx)
+
+    if helper:
+        with client.messages.stream(model=MODEL, max_tokens=256, messages=MESSAGES) as stream:
+            next(iter(stream.text_stream))
+    else:
+        with client.messages.create(
+            model=MODEL, max_tokens=256, messages=MESSAGES, stream=True
+        ) as events:
+            next(iter(events))
+
+    (span,) = llm_spans(qx)
+    assert span["llm"]["usage"] == {**CACHE_USAGE, "output_tokens": None}  # type: ignore[index]
+
+
 def test_stream_helper_request_error_propagates_and_marks_the_span() -> None:
     qx = RecordingClient()
     client = instrument_anthropic(_sync(bad_request), qx)
