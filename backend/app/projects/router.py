@@ -9,24 +9,18 @@ from pydantic import BaseModel, Field, StrictBool, StringConstraints
 
 from app.auth.dependencies import AppSettings, Factory, KeyCache, current_admin
 from app.core.config import MAX_RETENTION_DAYS, Settings
+from app.core.text import DisplayName
 from app.core.timestamps import UtcTimestamp
 from app.projects import service
 
 router = APIRouter(prefix="/projects", tags=["projects"], dependencies=[Depends(current_admin)])
 
-# Control characters are refused: PostgreSQL cannot store NUL, and the rest only break displays.
-ProjectName = Annotated[
-    str,
-    StringConstraints(
-        strip_whitespace=True, min_length=1, max_length=120, pattern=r"^[^\x00-\x1f\x7f]*$"
-    ),
-]
 Slug = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
 RetentionDays = Annotated[int, Field(strict=True, ge=0, le=MAX_RETENTION_DAYS)]
 
 
 class ProjectCreate(BaseModel):
-    name: ProjectName
+    name: DisplayName
     slug: Slug | None = None
     content_capture_enabled: StrictBool = False
     retention_days: RetentionDays | None = None
@@ -35,7 +29,7 @@ class ProjectCreate(BaseModel):
 class ProjectPatch(TypedDict, total=False):
     """Only the keys the client sent are present. ``null`` is valid only for retention."""
 
-    name: ProjectName
+    name: DisplayName
     slug: Slug
     content_capture_enabled: StrictBool
     retention_days: RetentionDays | None
