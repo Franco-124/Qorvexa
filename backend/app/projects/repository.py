@@ -4,7 +4,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.projects.models import ProjectRow
@@ -71,3 +71,14 @@ async def update_project(
         .execution_options(synchronize_session=False)
     )
     return (await session.scalars(statement)).one_or_none()
+
+
+async def list_stored_projects(session: AsyncSession) -> Sequence[ProjectRow]:
+    """Every project that still has a row, deleted ones included."""
+    return (await session.scalars(select(ProjectRow).order_by(ProjectRow.id))).all()
+
+
+async def remove_deleted_project(session: AsyncSession, project_id: uuid.UUID) -> None:
+    await session.execute(
+        delete(ProjectRow).where(ProjectRow.id == project_id, ProjectRow.deleted_at.is_not(None))
+    )

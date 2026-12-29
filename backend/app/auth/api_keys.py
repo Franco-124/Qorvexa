@@ -155,3 +155,8 @@ async def revoke_key(
 async def revoke_project_keys(session: AsyncSession, project_id: uuid.UUID, now: datetime) -> None:
     """Revoke every key of a project in the caller's transaction."""
     await repository.revoke_project_api_keys(session, project_id, now)
+
+
+async def delete_project_keys(session: AsyncSession, project_id: uuid.UUID) -> None:
+    """Forget the keys of a project that is being purged, in the caller's transaction."""
+    await repository.delete_project_api_keys(session, project_id)
