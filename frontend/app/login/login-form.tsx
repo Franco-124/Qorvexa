@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 
 export function LoginForm({ next }: { next: string }) {
   const router = useRouter();
@@ -25,7 +25,7 @@ export function LoginForm({ next }: { next: string }) {
       });
       router.replace(next);
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "Something went wrong. Try again.");
+      setError(errorMessage(cause));
       setPending(false);
     }
   }
