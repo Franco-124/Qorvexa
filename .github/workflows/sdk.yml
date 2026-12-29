@@ -2,10 +2,10 @@ name: sdk
 
 on:
   pull_request:
-    paths: ["sdk/python/**", ".github/workflows/sdk.yml"]
+    paths: ["sdk/python/**", "docs/QUICKSTART.md", "docs/guides/**", ".github/workflows/sdk.yml"]
   push:
     branches: [main]
-    paths: ["sdk/python/**", ".github/workflows/sdk.yml"]
+    paths: ["sdk/python/**", "docs/QUICKSTART.md", "docs/guides/**", ".github/workflows/sdk.yml"]
 
 permissions:
   contents: read

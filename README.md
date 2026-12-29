@@ -49,6 +49,8 @@ Python SDK → FastAPI backend → PostgreSQL → Next.js dashboard, deployed wi
 
 | Document | Purpose |
 |---|---|
+| [QUICKSTART.md](docs/QUICKSTART.md) | From nothing to the cost of your first call |
+| [OpenAI](docs/guides/OPENAI.md), [Anthropic](docs/guides/ANTHROPIC.md) | What is recorded, streaming and async |
 | [MASTER_SPEC.md](docs/MASTER_SPEC.md) | Authoritative product and technical specification |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, flows, deployment, guarantees |
 | [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Install, TLS, backups, upgrades, troubleshooting |
