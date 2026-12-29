@@ -121,8 +121,9 @@ GET /api/v1/traces?project_id=...&limit=50&cursor=eyJ0IjoiMjAyNi0xMi0xNVQxMjowMD
 ```
 
 - `slug` is generated from `name` when omitted: accents are dropped and other characters become hyphens. A name that
-  leaves nothing to generate from is `422` on `slug`. A slug in use, sent or generated, is `409`.
+  leaves nothing to generate from is `422` on `slug`. A slug in use, sent or generated, is `409`; deleting a project frees it.
 - `name` is trimmed and cannot contain control characters.
+- `PATCH` changes only the fields it receives. `null` is valid only for `retention_days`, which goes back to the default.
 - `effective_retention_days` is `retention_days`, or `QORVEXA_RETENTION_DAYS` when that is `null`; `0` keeps data forever.
 
 Rules for each field: [DATA_MODEL.md §3](DATA_MODEL.md#3-tenancy).

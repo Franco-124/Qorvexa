@@ -1,4 +1,4 @@
-"""Project rules: slugs, uniqueness, and settings (DATA_MODEL §3)."""
+"""Project rules: slugs, uniqueness, settings and soft delete (DATA_MODEL §3 and §6.2)."""
 
 import re
 import unicodedata
@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
+from typing import TypedDict
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,6 +37,15 @@ class Project:
         return default if self.retention_days is None else self.retention_days
 
 
+class ProjectChanges(TypedDict, total=False):
+    """Fields to change. A missing key means "leave as is"."""
+
+    name: str
+    slug: str
+    content_capture_enabled: bool
+    retention_days: int | None
+
+
 def slugify(name: str) -> str:
     """``name`` as a slug: accents dropped, other characters to hyphens. Can be empty."""
     ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
@@ -53,6 +63,12 @@ def _to_project(row: ProjectRow) -> Project:
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
+
+
+def _found(row: ProjectRow | None) -> Project:
+    if row is None:
+        raise ApiError(ErrorCode.NOT_FOUND, "Project not found.")
+    return _to_project(row)
 
 
 @asynccontextmanager
@@ -102,3 +118,31 @@ async def create_project(
             now=now,
         )
     return _to_project(row)
+
+
+async def list_projects(factory: SessionFactory) -> list[Project]:
+    async with transaction(factory) as session:
+        return [_to_project(row) for row in await repository.list_projects(session)]
+
+
+async def get_project(factory: SessionFactory, project_id: uuid.UUID) -> Project:
+    async with transaction(factory) as session:
+        return _found(await repository.get_project(session, project_id))
+
+
+async def update_project(
+    factory: SessionFactory, project_id: uuid.UUID, changes: ProjectChanges, now: datetime
+) -> Project:
+    if not changes:
+        return await get_project(factory, project_id)
+    async with _unique_slug(factory) as session:
+        values = {**changes, "updated_at": now}
+        return _found(await repository.update_project(session, project_id, values))
+
+
+async def delete_project(factory: SessionFactory, project_id: uuid.UUID, now: datetime) -> None:
+    """Hide the project and revoke its keys at once. The retention job purges its data."""
+    async with transaction(factory) as session:
+        values = {"deleted_at": now, "updated_at": now}
+        _found(await repository.update_project(session, project_id, values))
+        await repository.revoke_project_keys(session, project_id, now)
