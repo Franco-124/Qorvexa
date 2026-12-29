@@ -22,6 +22,10 @@ def get_session_factory(request: Request) -> SessionFactory:
     return cast(SessionFactory, request.app.state.session_factory)
 
 
+Factory = Annotated[SessionFactory, Depends(get_session_factory)]
+AppSettings = Annotated[Settings, Depends(get_settings)]
+
+
 def get_login_limiter(request: Request) -> SlidingWindowLimiter:
     return cast(SlidingWindowLimiter, request.app.state.login_limiter)
 
@@ -49,11 +53,7 @@ def _check_csrf(request: Request, settings: Settings) -> None:
         raise ApiError(ErrorCode.FORBIDDEN, "Cross-site request rejected.")
 
 
-async def current_admin(
-    request: Request,
-    factory: Annotated[SessionFactory, Depends(get_session_factory)],
-    settings: Annotated[Settings, Depends(get_settings)],
-) -> Admin:
+async def current_admin(request: Request, factory: Factory, settings: AppSettings) -> Admin:
     """The admin of the session cookie, after the CSRF check for state changes.
 
     Only the cookie counts: other credentials, API keys included, are ignored.

@@ -1,76 +1,27 @@
 """Admin login, sessions and password change over HTTP (API_CONTRACTS §3, ADR 0006)."""
 
-import asyncio
 import hashlib
-import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import AnyHttpUrl, SecretStr
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.auth.passwords import hash_password
-from app.core.config import Settings
-from app.main import create_app
+from tests.admin import LOGIN, PASSWORD, admin_client, create_admin, log_in, run_sql
 
-PASSWORD = "correct-horse-battery"
-LOGIN = "/api/v1/auth/login"
 ME = "/api/v1/auth/me"
-
-
-def _sql(url: str, statement: str, **params: object) -> list[tuple[object, ...]]:
-    async def run() -> list[tuple[object, ...]]:
-        engine = create_async_engine(url)
-        try:
-            async with engine.begin() as connection:
-                result = await connection.execute(text(statement), params)
-                return [tuple(row) for row in result] if result.returns_rows else []
-        finally:
-            await engine.dispose()
-
-    return asyncio.run(run())
 
 
 @pytest.fixture
 def email(migrated_database_url: str) -> str:
     """A fresh admin per test, in the shared migrated database."""
-    address = f"admin-{uuid.uuid4().hex[:8]}@example.com"
-    _sql(
-        migrated_database_url,
-        "INSERT INTO users (id, email, password_hash, is_admin, password_changed_at) "
-        "VALUES (:id, :email, :hash, true, now() - interval '1 day')",
-        id=uuid.uuid4(),
-        email=address,
-        hash=hash_password(PASSWORD),
-    )
-    return address
-
-
-CSRF = {"X-Qorvexa-CSRF": "1"}
-
-
-def _client(
-    url: str, public_url: str = "http://localhost:3000", *, csrf: bool = True
-) -> TestClient:
-    """A client like the dashboard: it sends the CSRF header unless ``csrf=False``."""
-    settings = Settings(database_url=SecretStr(url), public_url=AnyHttpUrl(public_url))
-    headers = CSRF if csrf else {}
-    return TestClient(create_app(settings), raise_server_exceptions=False, headers=headers)
+    return create_admin(migrated_database_url)
 
 
 @pytest.fixture
 def client(migrated_database_url: str) -> Iterator[TestClient]:
-    with _client(migrated_database_url) as test_client:
+    with admin_client(migrated_database_url) as test_client:
         yield test_client
-
-
-def _login(client: TestClient, email: str, password: str = PASSWORD) -> str:
-    response = client.post(LOGIN, json={"email": email, "password": password})
-    assert response.status_code == 204, response.text
-    return str(response.cookies["qorvexa_session"])
 
 
 def test_login_sets_an_http_only_lax_session_cookie(client: TestClient, email: str) -> None:
@@ -85,7 +36,7 @@ def test_login_sets_an_http_only_lax_session_cookie(client: TestClient, email: s
 
 
 def test_cookie_is_secure_when_served_over_https(migrated_database_url: str, email: str) -> None:
-    with _client(migrated_database_url, "https://qorvexa.example.com") as client:
+    with admin_client(migrated_database_url, "https://qorvexa.example.com") as client:
         response = client.post(LOGIN, json={"email": email, "password": PASSWORD})
 
     assert "secure" in response.headers["set-cookie"].lower()
@@ -94,9 +45,9 @@ def test_cookie_is_secure_when_served_over_https(migrated_database_url: str, ema
 def test_only_the_token_hash_is_stored(
     client: TestClient, email: str, migrated_database_url: str
 ) -> None:
-    token = _login(client, email)
+    token = log_in(client, email)
 
-    stored = _sql(
+    stored = run_sql(
         migrated_database_url,
         "SELECT s.token_hash, u.last_login_at IS NOT NULL FROM sessions s "
         "JOIN users u ON u.id = s.user_id WHERE u.email = :email",
@@ -125,7 +76,7 @@ def test_failed_logins_look_the_same(client: TestClient, email: str, which: str)
 
 
 def test_me_returns_the_admin(client: TestClient, email: str) -> None:
-    _login(client, email)
+    log_in(client, email)
 
     response = client.get(ME)
 
@@ -146,7 +97,7 @@ def test_me_requires_a_valid_session(client: TestClient, cookie: str | None) -> 
 
 
 def test_logout_revokes_the_session_and_clears_the_cookie(client: TestClient, email: str) -> None:
-    token = _login(client, email)
+    token = log_in(client, email)
 
     response = client.post("/api/v1/auth/logout")
 
@@ -168,8 +119,8 @@ def test_logout_revokes_the_session_and_clears_the_cookie(client: TestClient, em
 def test_expired_sessions_are_rejected(
     client: TestClient, email: str, migrated_database_url: str, column: str, value: datetime
 ) -> None:
-    token = _login(client, email)
-    _sql(
+    token = log_in(client, email)
+    run_sql(
         migrated_database_url,
         f"UPDATE sessions SET {column} = :value WHERE token_hash = :hash",  # noqa: S608
         value=value,
@@ -188,9 +139,9 @@ def test_api_key_is_not_an_admin_credential(client: TestClient) -> None:
 def test_password_change_rotates_every_session(
     client: TestClient, email: str, migrated_database_url: str
 ) -> None:
-    old_token = _login(client, email)
-    with _client(migrated_database_url) as other_device:
-        other_token = _login(other_device, email)
+    old_token = log_in(client, email)
+    with admin_client(migrated_database_url) as other_device:
+        other_token = log_in(other_device, email)
         new_password = "a-brand-new-long-password"
 
         response = client.post(
@@ -208,7 +159,7 @@ def test_password_change_rotates_every_session(
         assert (
             other_device.post(LOGIN, json={"email": email, "password": PASSWORD}).status_code == 401
         )
-        _login(other_device, email, new_password)
+        log_in(other_device, email, new_password)
 
 
 @pytest.mark.parametrize(
@@ -222,7 +173,7 @@ def test_password_change_rotates_every_session(
 def test_password_change_rejects_invalid_input(
     client: TestClient, email: str, body: dict[str, str], field: str
 ) -> None:
-    _login(client, email)
+    log_in(client, email)
 
     response = client.post("/api/v1/auth/password", json=body)
 
@@ -265,8 +216,8 @@ def test_login_is_limited_per_client_address(client: TestClient) -> None:
 def test_state_changes_require_the_csrf_header(
     migrated_database_url: str, email: str, method: str, path: str, body: object
 ) -> None:
-    with _client(migrated_database_url, csrf=False) as client:
-        _login(client, email)
+    with admin_client(migrated_database_url, csrf=False) as client:
+        log_in(client, email)
 
         response = client.request(method, path, json=body)
 
@@ -279,7 +230,7 @@ def test_state_changes_require_the_csrf_header(
 def test_state_changes_from_another_origin_are_rejected(
     client: TestClient, email: str, origin: str
 ) -> None:
-    _login(client, email)
+    log_in(client, email)
 
     response = client.post("/api/v1/auth/logout", headers={"Origin": origin})
 
@@ -291,7 +242,7 @@ def test_state_changes_from_another_origin_are_rejected(
 def test_state_changes_from_the_dashboard_origin_are_accepted(
     client: TestClient, email: str, origin: str | None
 ) -> None:
-    _login(client, email)
+    log_in(client, email)
     headers = {} if origin is None else {"Origin": origin}
 
     assert client.post("/api/v1/auth/logout", headers=headers).status_code == 204
@@ -300,9 +251,9 @@ def test_state_changes_from_the_dashboard_origin_are_accepted(
 def test_default_port_of_the_public_url_matches_its_origin(
     migrated_database_url: str, email: str
 ) -> None:
-    with _client(migrated_database_url, "https://qorvexa.example.com") as client:
+    with admin_client(migrated_database_url, "https://qorvexa.example.com") as client:
         client.base_url = client.base_url.copy_with(scheme="https")
-        _login(client, email)
+        log_in(client, email)
 
         response = client.post(
             "/api/v1/auth/logout", headers={"Origin": "https://qorvexa.example.com"}
@@ -312,12 +263,12 @@ def test_default_port_of_the_public_url_matches_its_origin(
 
 
 def test_reads_do_not_need_the_csrf_header(migrated_database_url: str, email: str) -> None:
-    with _client(migrated_database_url, csrf=False) as client:
-        _login(client, email)
+    with admin_client(migrated_database_url, csrf=False) as client:
+        log_in(client, email)
 
         assert client.get(ME).status_code == 200
 
 
 def test_missing_session_is_401_even_without_the_csrf_header(migrated_database_url: str) -> None:
-    with _client(migrated_database_url, csrf=False) as client:
+    with admin_client(migrated_database_url, csrf=False) as client:
         assert client.post("/api/v1/auth/logout").status_code == 401

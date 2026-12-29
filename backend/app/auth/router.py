@@ -10,20 +10,16 @@ from app.auth import service
 from app.auth.bootstrap import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
 from app.auth.dependencies import (
     SESSION_COOKIE,
+    AppSettings,
     CurrentAdmin,
+    Factory,
     get_login_limiter,
-    get_session_factory,
-    get_settings,
 )
 from app.auth.rate_limit import SlidingWindowLimiter
 from app.core.config import Settings
-from app.core.database import SessionFactory
 from app.core.errors import ApiError, ErrorCode
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-
-Factory = Annotated[SessionFactory, Depends(get_session_factory)]
-AppSettings = Annotated[Settings, Depends(get_settings)]
 
 
 class LoginRequest(BaseModel):

@@ -2,12 +2,13 @@
 
 from typing import Literal
 
-from pydantic import AnyHttpUrl, SecretStr, field_validator
+from pydantic import AnyHttpUrl, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 
 _DATABASE_SCHEME = "postgresql+asyncpg://"
+MAX_RETENTION_DAYS = 3650
 
 
 class Settings(BaseSettings):
@@ -19,6 +20,8 @@ class Settings(BaseSettings):
     log_level: LogLevel = "INFO"
     # Where users open the dashboard. Its scheme decides the cookie's Secure flag.
     public_url: AnyHttpUrl = AnyHttpUrl("http://localhost:3000")
+    # For projects without their own retention. 0 keeps data forever.
+    retention_days: int = Field(default=30, ge=0, le=MAX_RETENTION_DAYS)
     # Read only by `qorvexa-admin bootstrap`, and only while no admin exists (ADR 0006).
     admin_email: str | None = None
     admin_password: SecretStr | None = None

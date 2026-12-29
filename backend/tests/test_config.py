@@ -64,3 +64,21 @@ def test_admin_password_never_appears_in_repr(monkeypatch: pytest.MonkeyPatch) -
 
     assert settings.admin_email == "admin@example.com"
     assert "correct-horse-battery" not in repr(settings)
+
+
+def test_retention_defaults_to_30_days(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("QORVEXA_DATABASE_URL", DATABASE_URL)
+    monkeypatch.delenv("QORVEXA_RETENTION_DAYS", raising=False)
+    assert Settings().retention_days == 30
+
+    monkeypatch.setenv("QORVEXA_RETENTION_DAYS", "0")
+    assert Settings().retention_days == 0
+
+
+@pytest.mark.parametrize("days", ["-1", "3651", "forever"])
+def test_retention_out_of_range_is_rejected(monkeypatch: pytest.MonkeyPatch, days: str) -> None:
+    monkeypatch.setenv("QORVEXA_DATABASE_URL", DATABASE_URL)
+    monkeypatch.setenv("QORVEXA_RETENTION_DAYS", days)
+
+    with pytest.raises(ValidationError, match="retention_days"):
+        Settings()
