@@ -66,5 +66,7 @@ If the trace does not appear, see [Troubleshooting](DEPLOYMENT.md#8-troubleshoot
 ## Next
 
 - [OpenAI](guides/OPENAI.md) and [Anthropic](guides/ANTHROPIC.md): streaming, async and what is recorded.
+- [Instrument your own agents](guides/INSTRUMENTATION.md): agents, tools, other providers, threads and services.
+- [Examples](../examples/README.md): four small applications that you can run.
 - [Deployment](DEPLOYMENT.md): TLS, backups and upgrades.
 - [SDK reference](SDK_API.md): every option.

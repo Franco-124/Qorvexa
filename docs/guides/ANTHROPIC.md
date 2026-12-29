@@ -75,6 +75,6 @@ asyncio.run(answer_twice())
 | System prompt, messages and answer | Only with [content capture](../PRIVACY.md#store-prompts-and-answers) |
 
 Only `messages.create` and `messages.stream` are recorded. For other calls, use
-[a span of your own](../SDK_API.md#33-span-handle).
+[a span of your own](INSTRUMENTATION.md#record-a-call-to-any-provider).
 
 A model without a price has cost `unavailable`, never zero. Add its price under **Settings > Pricing**.

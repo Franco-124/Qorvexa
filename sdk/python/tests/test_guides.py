@@ -71,6 +71,10 @@ def _run(guide: str, monkeypatch: pytest.MonkeyPatch) -> list[RecordingClient]:
         ("QUICKSTART.md", {"trace": 1, "tool": 1, "llm": 1}),
         ("guides/OPENAI.md", {"trace": 1, "llm": 5}),
         ("guides/ANTHROPIC.md", {"trace": 1, "llm": 5}),
+        (
+            "guides/INSTRUMENTATION.md",
+            {"trace": 9, "agent": 4, "tool": 5, "retrieval": 1, "llm": 1, None: 1},
+        ),
     ],
 )
 def test_the_code_of_a_guide_records_what_it_says(

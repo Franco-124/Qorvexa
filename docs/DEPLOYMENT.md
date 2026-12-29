@@ -170,7 +170,8 @@ docker compose up -d --force-recreate --wait backend
 
 **No traces arrive.** Check that the key belongs to the project that you are looking at, that the time range includes now, and
 that `QORVEXA_ENDPOINT` is right from where the application runs. Inside a container, `localhost` is that container. The SDK
-never raises errors: it logs them on the `qorvexa` logger.
+never raises errors: it logs them on the `qorvexa` logger. The guide has
+[the messages and their causes](guides/INSTRUMENTATION.md#if-something-is-missing).
 
 **Costs are `unavailable`.** The model has no price, or the provider did not report its tokens. Add the price under
 **Settings > Pricing**. It applies to the calls that arrive from then on.
