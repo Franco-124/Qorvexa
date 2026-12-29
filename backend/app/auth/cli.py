@@ -14,6 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.auth.bootstrap import BootstrapError, bootstrap_admin
 from app.core.config import Settings
 from app.core.database import create_engine, create_session_factory
+from app.core.errors import ApiError
 from app.core.logging import configure_logging
 
 logger = logging.getLogger("qorvexa.admin")
@@ -38,7 +39,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_logging(settings.log_level)
     try:
         created = asyncio.run(_bootstrap(settings))
-    except BootstrapError as exc:
+    except (BootstrapError, ApiError) as exc:
         logger.error("admin_bootstrap_failed", extra={"reason": str(exc)})
         return 1
     except (SQLAlchemyError, OSError) as exc:
