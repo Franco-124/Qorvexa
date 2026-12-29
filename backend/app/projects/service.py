@@ -144,6 +144,12 @@ async def get_project(factory: SessionFactory, project_id: uuid.UUID) -> Project
         return _found(await repository.get_project(session, project_id))
 
 
+async def allows_content(session: AsyncSession, project_id: uuid.UUID) -> bool:
+    """Whether captured prompts and completions may be stored (ADR 0008)."""
+    row = await repository.get_project(session, project_id)
+    return row is not None and row.content_capture_enabled
+
+
 async def update_project(
     factory: SessionFactory, project_id: uuid.UUID, changes: ProjectChanges, now: datetime
 ) -> Project:

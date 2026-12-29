@@ -2,14 +2,18 @@
 
 import logging
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any, cast
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict
 
+from app.auth.api_keys import IngestionKey
 from app.auth.dependencies import AppSettings, CurrentIngestionKey, Factory
 from app.core.body import read_json_body
+from app.core.config import Settings
 from app.core.database import SessionFactory
+from app.core.errors import ApiError, ErrorCode, ErrorDetail
+from app.ingestion.rate_limit import TokenBuckets
 from app.ingestion.service import IngestResult, ingest
 from app.ingestion.validation import RejectionCode, ValidatedBatch, parse_batch
 
@@ -24,6 +28,18 @@ _BODY: dict[str, Any] = {
         "content": {"application/json": {"schema": {"type": "object"}}},
     }
 }
+
+
+async def limited_key(request: Request, key: CurrentIngestionKey) -> IngestionKey:
+    """The verified key, or ``429``. Runs before the body is read."""
+    wait = cast(TokenBuckets, request.app.state.ingest_limiter).take(key.key_id)
+    if wait is not None:
+        headers = {"Retry-After": str(wait)}
+        raise ApiError(ErrorCode.RATE_LIMITED, "Too many requests.", headers=headers)
+    return key
+
+
+LimitedKey = Annotated[IngestionKey, Depends(limited_key)]
 
 
 class RejectionOut(BaseModel):
@@ -45,20 +61,33 @@ class IngestOut(BaseModel):
 
 @router.post("/batch", status_code=202, response_model=IngestOut, openapi_extra=_BODY)
 async def ingest_batch(
-    request: Request, key: CurrentIngestionKey, factory: Factory, settings: AppSettings
+    request: Request, key: LimitedKey, factory: Factory, settings: AppSettings
 ) -> IngestResult:
     now = datetime.now(UTC)
     batch = parse_batch(await read_json_body(request, settings.max_body_bytes), now)
-    return await _store(factory, key, batch, now)
+    return await _store(factory, key, batch, now, settings)
+
+
+@router.post("", status_code=202, response_model=IngestOut, openapi_extra=_BODY)
+async def ingest_one(
+    request: Request, key: LimitedKey, factory: Factory, settings: AppSettings
+) -> IngestResult:
+    now = datetime.now(UTC)
+    batch = parse_batch(await read_json_body(request, settings.max_body_bytes), now)
+    if len(batch.records) + len(batch.rejected) != 1:
+        detail = ErrorDetail(field="records", issue="must hold exactly one record")
+        raise ApiError(ErrorCode.VALIDATION_ERROR, "Request validation failed.", [detail])
+    return await _store(factory, key, batch, now, settings)
 
 
 async def _store(
     factory: SessionFactory,
-    key: CurrentIngestionKey,
+    key: IngestionKey,
     batch: ValidatedBatch,
     now: datetime,
+    settings: Settings,
 ) -> IngestResult:
-    result = await ingest(factory, key.project_id, batch, now)
+    result = await ingest(factory, key.project_id, batch, now, settings.max_content_chars)
     logger.info(
         "batch_ingested",
         extra={

@@ -158,7 +158,8 @@ Sent only when the SDK runs with `capture_content=True`; stored only if the proj
 ```
 
 `input` and `output` are arbitrary JSON (messages, tool arguments, results). Each is truncated server-side to
-`QORVEXA_MAX_CONTENT_CHARS` characters of serialized JSON (default 32 000) and marked `"truncated": true` when cut.
+`QORVEXA_MAX_CONTENT_CHARS` characters of serialized JSON (default 32 000). A side that is cut
+is stored as a string, the start of its JSON text, and `content` gets `"truncated": true`.
 
 ## 5. Server-side processing
 

@@ -18,6 +18,8 @@ Environment variables only. Variables added by later work units are documented h
 | `QORVEXA_PUBLIC_URL` | no | `http://localhost:3000` | Where users open the dashboard. State-changing admin requests must come from its origin; `https` makes the session cookie `Secure` |
 | `QORVEXA_RETENTION_DAYS` | no | `30` | Days of telemetry kept for projects without their own `retention_days`, 0–3650. `0` keeps data forever |
 | `QORVEXA_MAX_BODY_BYTES` | no | `1048576` | Largest ingestion request body |
+| `QORVEXA_INGEST_RATE_PER_KEY` | no | `200` | Ingestion requests per second and API key; bursts can be twice as large |
+| `QORVEXA_MAX_CONTENT_CHARS` | no | `32000` | Longest captured input or output, as JSON text; the rest is cut |
 | `QORVEXA_ADMIN_EMAIL` | first start | — | Email of the admin that `qorvexa-admin bootstrap` creates |
 | `QORVEXA_ADMIN_PASSWORD` | first start | — | Its password, 12–128 characters. Ignored once the admin exists; change it through the API |
 

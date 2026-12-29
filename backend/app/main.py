@@ -15,6 +15,7 @@ from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.core.version import app_version
+from app.ingestion.rate_limit import TokenBuckets
 from app.ingestion.router import router as ingestion_router
 from app.pricing.router import router as pricing_router
 from app.projects.keys_router import router as keys_router
@@ -49,6 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.session_factory = create_session_factory(engine)
     app.state.login_limiter = SlidingWindowLimiter(LOGIN_ATTEMPTS_PER_MINUTE, 60)
     app.state.api_key_cache = ApiKeyCache()
+    app.state.ingest_limiter = TokenBuckets(settings.ingest_rate_per_key)
     register_error_handlers(app)
     app.add_middleware(RequestContextMiddleware)
     app.include_router(health.public_router)
