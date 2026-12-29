@@ -4,7 +4,10 @@ import { NavLinks } from "@/components/nav-links";
 import { useProject } from "@/components/project-provider";
 import { projectPath } from "@/lib/project-path";
 
-const SECTIONS = [{ label: "Overview", section: "overview" }];
+const SECTIONS = [
+  { label: "Overview", section: "overview" },
+  { label: "Traces", section: "traces" },
+];
 
 export function MainNav() {
   const { project } = useProject();
