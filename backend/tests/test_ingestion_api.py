@@ -99,6 +99,17 @@ def test_the_project_comes_from_the_key(api: Sender) -> None:
     assert len(api.rows("span_id")) == 1
 
 
+def test_the_single_endpoint_takes_exactly_one_record(api: Sender) -> None:
+    path = "/api/v1/events"
+
+    assert api.send(span(), path=path).json()["accepted"] == 1
+    response = api.send(span(), span(), path=path)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["details"][0]["field"] == "records"
+    assert len(api.rows("span_id")) == 1
+
+
 def test_requests_that_fail_as_a_whole(api: Sender) -> None:
     def status(body: bytes, **headers: str) -> int:
         sent = {"Content-Type": "application/json"} | {

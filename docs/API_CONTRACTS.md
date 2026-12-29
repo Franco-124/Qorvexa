@@ -173,7 +173,8 @@ The envelope and record formats are defined in [EVENT_SCHEMA.md](EVENT_SCHEMA.md
 - `202` is returned whenever the batch was authenticated and parsed, even if some records were rejected.
   Rejections are per record; the rest of the batch is stored.
 - The whole request fails only for: `400`, `401`, `413`, `415`, `422` (envelope invalid), `429`, `503`.
-- Limits: 500 records per request, 1 MiB body, rate limit `QORVEXA_INGEST_RATE_PER_KEY` (default 200 requests/s per key, burst 400).
+- Limits: 500 records per request, 1 MiB body, rate limit `QORVEXA_INGEST_RATE_PER_KEY` (default 200 requests/s per key,
+  burst of twice the rate).
 - `project_id` is taken from the API key; a `project_id` field in a record is ignored.
 
 ## 7. Traces

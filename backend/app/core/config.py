@@ -22,8 +22,11 @@ class Settings(BaseSettings):
     public_url: AnyHttpUrl = AnyHttpUrl("http://localhost:3000")
     # For projects without their own retention. 0 keeps data forever.
     retention_days: int = Field(default=30, ge=0, le=MAX_RETENTION_DAYS)
-    # Largest ingestion request body.
+    # Ingestion limits: request body, each captured input or output as JSON text, and requests
+    # per second and API key (bursts can be twice as large).
     max_body_bytes: int = Field(default=1024 * 1024, ge=1)
+    max_content_chars: int = Field(default=32_000, ge=1)
+    ingest_rate_per_key: int = Field(default=200, ge=1)
     # Read only by `qorvexa-admin bootstrap`, and only while no admin exists (ADR 0006).
     admin_email: str | None = None
     admin_password: SecretStr | None = None

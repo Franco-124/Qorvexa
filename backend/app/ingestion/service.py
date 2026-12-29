@@ -1,17 +1,21 @@
-"""Prices valid records and stores them in one transaction."""
+"""Prices valid records, applies the content policy and stores them in one transaction."""
 
+import json
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.database import SessionFactory, transaction
-from app.ingestion.records import EventRecord, Llm, SdkInfo, SpanRecord
+from app.ingestion.records import Content, EventRecord, Llm, SdkInfo, SpanRecord
 from app.ingestion.validation import IndexedRecord, Rejection, ValidatedBatch
 from app.pricing.engine import calculate_cost, select_price
 from app.pricing.service import load_prices
 from app.pricing.types import PriceRecord, ReportedCost, Usage
+from app.projects.service import allows_content
 from app.tracing.records import NewEvent, NewSpan
 from app.tracing.store import Outcome, store_records
 
@@ -28,6 +32,7 @@ async def ingest(
     project_id: uuid.UUID,
     batch: ValidatedBatch,
     now: datetime,
+    max_content_chars: int,
 ) -> IngestResult:
     """Store the valid records of ``batch``. Resending it is harmless."""
     records = [item.record for item in batch.records]
@@ -35,8 +40,9 @@ async def ingest(
     if records:
         async with transaction(factory) as session:
             prices = await load_prices(session, _models_to_price(records))
+            keep_content = await _keeps_content(session, project_id, records)
             new = [
-                _new_span(record, batch.sdk, prices)
+                _new_span(record, batch.sdk, prices, max_content_chars if keep_content else None)
                 if isinstance(record, SpanRecord)
                 else _new_event(record)
                 for record in records
@@ -67,16 +73,31 @@ def _models_to_price(records: Sequence[SpanRecord | EventRecord]) -> set[tuple[s
     }
 
 
+async def _keeps_content(
+    session: AsyncSession, project_id: uuid.UUID, records: Sequence[SpanRecord | EventRecord]
+) -> bool:
+    has_content = any(isinstance(record, SpanRecord) and record.content for record in records)
+    return has_content and await allows_content(session, project_id)
+
+
 def _new_event(event: EventRecord) -> NewEvent:
     return NewEvent(**event.model_dump(exclude={"event_type"}))
 
 
-def _new_span(span: SpanRecord, sdk: SdkInfo, prices: Sequence[PriceRecord]) -> NewSpan:
+def _new_span(
+    span: SpanRecord, sdk: SdkInfo, prices: Sequence[PriceRecord], max_content_chars: int | None
+) -> NewSpan:
+    """``max_content_chars`` is ``None`` when the content must be dropped."""
     return NewSpan(
         **span.model_dump(exclude={"event_type", "error", "llm", "content"}),
         **(_llm_columns(span.llm, span.start_time, prices) if span.llm else {}),
         error_type=span.error.type if span.error else None,
         error_message=span.error.message if span.error else None,
+        content=(
+            _limited(span.content, max_content_chars)
+            if span.content and max_content_chars
+            else None
+        ),
         sdk_name=sdk.name,
         sdk_version=sdk.version,
     )
@@ -102,3 +123,15 @@ def _llm_columns(llm: Llm, at: datetime, prices: Sequence[PriceRecord]) -> dict[
         "cost_method": cost.method,
         "pricing_record_id": cost.pricing_record_id,
     }
+
+
+def _limited(content: Content, max_chars: int) -> dict[str, Any]:
+    """The content, with a side that is too long replaced by the start of its JSON text."""
+    result: dict[str, Any] = {}
+    for side, value in (("input", content.input), ("output", content.output)):
+        text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+        if len(text) > max_chars:
+            result |= {side: text[:max_chars], "truncated": True}
+        else:
+            result[side] = value
+    return result
