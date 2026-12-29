@@ -87,7 +87,7 @@ class _MessageObserver:
         elif kind == "message_start":
             self._read_message(span, getattr(item, "message", None))
         elif kind == "message_delta":
-            self._merge_usage(span, getattr(item, "usage", None), model=None)
+            self._merge_usage(span, getattr(item, "usage", None), model=None, finished=True)
         elif kind == "content_block_delta" and self._capture:
             text = getattr(getattr(item, "delta", None), "text", None)
             if isinstance(text, str):
@@ -102,14 +102,24 @@ class _MessageObserver:
         span.set_content(input=self._input, output=self._output or streamed or None)
 
     def _read_message(self, span: Span, message: object) -> None:
-        self._merge_usage(span, getattr(message, "usage", None), getattr(message, "model", None))
+        finished = getattr(message, "stop_reason", None) is not None
+        self._merge_usage(
+            span, getattr(message, "usage", None), getattr(message, "model", None), finished
+        )
         content = getattr(message, "content", None)
         if self._capture and isinstance(content, list) and content:
             self._output = jsonable(content)
 
-    def _merge_usage(self, span: Span, usage: object, model: object) -> None:
-        """Later reports override earlier ones field by field; missing fields keep their value."""
-        reported = {name: getattr(usage, name, None) for name in _USAGE_FIELDS}
+    def _merge_usage(self, span: Span, usage: object, model: object, finished: bool) -> None:
+        """Later reports override earlier ones field by field; missing fields keep their value.
+
+        Until the message is ``finished`` its output tokens are a placeholder, so they stay unknown.
+        """
+        reported = {
+            name: getattr(usage, name, None)
+            for name in _USAGE_FIELDS
+            if finished or name != "output_tokens"
+        }
         known = {name: value for name, value in reported.items() if value is not None}
         self._usage = {**self._usage, **known}
         record_llm(span, PROVIDER, model, anthropic_usage(self._usage))
