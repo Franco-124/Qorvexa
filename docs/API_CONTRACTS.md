@@ -120,7 +120,12 @@ GET /api/v1/traces?project_id=...&limit=50&cursor=eyJ0IjoiMjAyNi0xMi0xNVQxMjowMD
 }
 ```
 
-`slug` is generated from `name` when omitted. Rules for each field: [DATA_MODEL.md §3](DATA_MODEL.md#3-tenancy).
+- `slug` is generated from `name` when omitted: accents are dropped and other characters become hyphens. A name that
+  leaves nothing to generate from is `422` on `slug`. A slug in use, sent or generated, is `409`.
+- `name` is trimmed and cannot contain control characters.
+- `effective_retention_days` is `retention_days`, or `QORVEXA_RETENTION_DAYS` when that is `null`; `0` keeps data forever.
+
+Rules for each field: [DATA_MODEL.md §3](DATA_MODEL.md#3-tenancy).
 
 ## 5. API keys
 
