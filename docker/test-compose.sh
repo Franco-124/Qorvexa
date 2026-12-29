@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Installs Qorvexa with docker-compose.yml and .env.example, as a user does, and checks it.
 # It has its own project, ports, volume and image tag, so it does not touch an installation on this machine.
-# Usage: docker/test-compose.sh
+# Usage: docker/test-compose.sh [command...]
+#   The command runs against the installation, before it is removed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -58,3 +59,8 @@ compose up -d --wait --wait-timeout 120
 request GET /projects | grep -q '"Kept"' || fail "the project or the session was lost"
 
 echo "OK: installed, reachable only from this machine, and it keeps its data"
+
+if [ $# -gt 0 ]; then
+    QORVEXA_E2E_DASHBOARD="$dashboard" QORVEXA_E2E_API="http://localhost:$QORVEXA_API_PORT" \
+        QORVEXA_E2E_EMAIL=admin@example.com QORVEXA_E2E_PASSWORD=only-for-this-test "$@"
+fi
