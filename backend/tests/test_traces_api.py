@@ -2,44 +2,27 @@
 
 import uuid
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
 
-from tests.admin import admin_client, create_admin, log_in
-from tests.ingestion import Sender, sender, span
+from tests.ingestion import span
+from tests.reader import Reader
+from tests.reader import reader as new_reader
 
 TRACES = "/api/v1/traces"
 NOW = datetime.now(UTC)
 
 
-@dataclass(frozen=True)
-class Reader:
-    client: TestClient
-    sender: Sender
-
-    def get(self, path: str = TRACES, /, **params: object) -> Any:  # noqa: ANN401
-        query = {"project_id": str(self.sender.project_id), **params}
-        response = self.client.get(path, params=query)  # type: ignore[arg-type]
-        assert response.status_code == 200, response.text
-        return response.json()
-
-    def names(self, **params: object) -> list[str]:
-        return [trace["name"] for trace in self.get(TRACES, **params)["data"]]
-
-    def add(self, *records: dict[str, Any]) -> None:
-        response = self.sender.send(*records)
-        assert response.json()["accepted"] == len(records), response.text
-
-
 @pytest.fixture
 def reader(migrated_database_url: str) -> Iterator[Reader]:
-    with sender(migrated_database_url) as source, admin_client(migrated_database_url) as client:
-        log_in(client, create_admin(migrated_database_url))
-        yield Reader(client, source)
+    with new_reader(migrated_database_url) as value:
+        yield value
+
+
+def _names(reader: Reader, **params: object) -> list[str]:
+    return [trace["name"] for trace in reader.get(TRACES, **params)["data"]]
 
 
 def _root(name: str, age_minutes: float = 1, duration: float = 0, **values: Any) -> dict[str, Any]:  # noqa: ANN401
@@ -68,7 +51,7 @@ def test_a_summary_has_the_totals_of_the_trace(reader: Reader) -> None:
     )
     reader.add(root, _call(root, "0.25"), _call(root, None, provider="anthropic"))
 
-    page = reader.get()
+    page = reader.get(TRACES)
 
     start = datetime.fromisoformat(root["start_time"]).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     summary = {
@@ -109,7 +92,7 @@ def test_unknown_totals_are_null_and_never_zero(reader: Reader) -> None:
     call = _call(unknown, None, usage=None)
     reader.add(unknown, call, free)
 
-    first, second = reader.get()["data"]
+    first, second = reader.get(TRACES)["data"]
 
     assert first["cost"]["amount"] is None
     assert (first["tokens"]["input"], first["tokens"]["output"]) == (None, None)
@@ -145,11 +128,11 @@ def test_pages_cover_every_trace_once_in_order(reader: Reader) -> None:
 
 def test_a_new_trace_does_not_shift_the_next_page(reader: Reader) -> None:
     reader.add(_root("a", 3), _root("b", 2))
-    cursor = reader.get(limit=1)["next_cursor"]
+    cursor = reader.get(TRACES, limit=1)["next_cursor"]
 
     reader.add(_root("new", 1))
 
-    assert reader.names(limit=1, cursor=cursor) == ["a"]
+    assert _names(reader, limit=1, cursor=cursor) == ["a"]
 
 
 def test_filters_narrow_the_list(reader: Reader) -> None:
@@ -160,7 +143,7 @@ def test_filters_narrow_the_list(reader: Reader) -> None:
     reader.add(gold, _call(gold, None), failed, {**child, "metadata": {"step": "x"}})
 
     def names(**params: str) -> list[str]:
-        return reader.names(**params)
+        return _names(reader, **params)
 
     assert names() == ["gold", "failed"]
     assert names(agent="a1") == names(environment="prod") == names(status="success") == ["gold"]
@@ -176,10 +159,10 @@ def test_the_time_range_selects_by_start_time(reader: Reader) -> None:
     reader.add(_root("recent", 5), _root("old", 60 * 48))
     old = NOW - timedelta(hours=48)
 
-    assert reader.names() == ["recent"]
-    assert reader.names(**{"from": (old - timedelta(hours=1)).isoformat()}) == ["recent", "old"]
-    assert reader.names(**{"from": old.isoformat(), "to": NOW.isoformat()}) == ["recent", "old"]
-    assert reader.names(to=old.isoformat()) == []  # the end is exclusive
+    assert _names(reader) == ["recent"]
+    assert _names(reader, **{"from": (old - timedelta(hours=1)).isoformat()}) == ["recent", "old"]
+    assert _names(reader, **{"from": old.isoformat(), "to": NOW.isoformat()}) == ["recent", "old"]
+    assert _names(reader, to=old.isoformat()) == []  # the end is exclusive
 
 
 @pytest.mark.parametrize("path", [TRACES, f"{TRACES}/{{id}}", f"{TRACES}/{{id}}/spans"])

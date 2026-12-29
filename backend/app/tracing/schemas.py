@@ -1,35 +1,13 @@
 """Traces as the API shows them (API_CONTRACTS §7). Unknown values are ``None``, never zero."""
 
 from collections.abc import Sequence
-from decimal import Decimal
-from typing import Annotated, Any
+from typing import Any
 
-from pydantic import BaseModel, PlainSerializer
+from pydantic import BaseModel
 
 from app.core.timestamps import UtcTimestamp
+from app.core.totals import Cost, Tokens
 from app.tracing.models import TraceRow
-
-Money = Annotated[Decimal, PlainSerializer(lambda value: f"{value:.10f}", return_type=str)]
-
-
-class TraceTokens(BaseModel):
-    """Sums of the known values. ``unknown_count`` calls did not report their usage."""
-
-    input: int | None
-    output: int | None
-    cached_input: int | None
-    reasoning: int | None
-    unknown_count: int
-
-
-class TraceCost(BaseModel):
-    """Sum of the known costs. It is a lower bound unless ``complete``."""
-
-    amount: Money | None
-    currency: str
-    unavailable_count: int
-    estimated_count: int
-    complete: bool
 
 
 class TraceSummary(BaseModel):
@@ -45,8 +23,8 @@ class TraceSummary(BaseModel):
     llm_call_count: int
     error_count: int
     providers: list[str]
-    tokens: TraceTokens
-    cost: TraceCost
+    tokens: Tokens
+    cost: Cost
 
 
 class TraceDetail(TraceSummary):
@@ -60,13 +38,13 @@ class TracePage(BaseModel):
     has_more: bool
 
 
-def _tokens(row: TraceRow) -> TraceTokens:
+def _tokens(row: TraceRow) -> Tokens:
     all_unknown = row.usage_unknown_count == row.llm_call_count > 0
 
     def known(total: int) -> int | None:
         return None if all_unknown and total == 0 else total
 
-    return TraceTokens(
+    return Tokens(
         input=known(row.input_tokens),
         output=known(row.output_tokens),
         cached_input=known(row.cached_input_tokens),
@@ -75,9 +53,9 @@ def _tokens(row: TraceRow) -> TraceTokens:
     )
 
 
-def _cost(row: TraceRow) -> TraceCost:
+def _cost(row: TraceRow) -> Cost:
     all_unavailable = row.cost_unavailable_count == row.llm_call_count > 0
-    return TraceCost(
+    return Cost(
         amount=None if all_unavailable else row.cost_amount,
         currency=row.cost_currency,
         unavailable_count=row.cost_unavailable_count,
