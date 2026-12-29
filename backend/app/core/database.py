@@ -71,11 +71,20 @@ async def transaction(factory: SessionFactory) -> AsyncIterator[AsyncSession]:
 async def limited_transaction(
     factory: SessionFactory, timeout_seconds: float
 ) -> AsyncIterator[AsyncSession]:
-    """A transaction whose statements stop after the timeout: none can hold the database."""
+    """A transaction whose statements stop after the timeout: none can hold the database.
+
+    Each run has its own plan. The driver prepares the statements, and from the sixth run PostgreSQL
+    may use one plan for any project and period, which took five times longer on a million spans.
+    """
     milliseconds = str(int(timeout_seconds * 1000))
     try:
         async with transaction(factory) as session:
-            await session.execute(select(func.set_config("statement_timeout", milliseconds, True)))
+            await session.execute(
+                select(
+                    func.set_config("statement_timeout", milliseconds, True),
+                    func.set_config("plan_cache_mode", "force_custom_plan", True),
+                )
+            )
             yield session
     except DBAPIError as exc:
         if getattr(exc.orig, "sqlstate", None) != _QUERY_CANCELED:

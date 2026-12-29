@@ -33,7 +33,9 @@ async def by_model(
     filters: Filters,
 ) -> ModelList:
     async with limited_transaction(factory, timeout_seconds) as session:
-        rows = await call_totals(session, project_id, period, filters, ("provider", "model"))
+        rows = await call_totals(
+            session, project_id, period, filters, ("provider", "model"), latency=True
+        )
     return ModelList(data=[to_model_row(row) for row in rows])
 
 
