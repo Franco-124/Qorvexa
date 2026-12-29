@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyNotice, ErrorNotice, LoadingNotice } from "@/components/ui/notice";
 import { usePrices, type PriceRecord } from "@/lib/pricing";
 
+import { AddPriceForm } from "./add-price-form";
 import { PriceTable } from "./price-table";
 
 function matches({ provider, model, aliases }: PriceRecord, search: string): boolean {
@@ -14,6 +16,8 @@ function matches({ provider, model, aliases }: PriceRecord, search: string): boo
 }
 
 export function PricingPanel() {
+  // `base` is the price that the form starts from: the model gets a new one, or none is given.
+  const [form, setForm] = useState<{ base?: PriceRecord }>();
   const [search, setSearch] = useState("");
   const [history, setHistory] = useState(false);
   const { data, isPending, error, refetch } = usePrices(history);
@@ -46,7 +50,17 @@ export function PricingPanel() {
           />
           Show past and future prices
         </label>
+        <Button size="sm" onClick={() => setForm({})}>
+          Add a model
+        </Button>
       </div>
+      {form && (
+        <AddPriceForm
+          key={form.base?.id ?? "new"}
+          base={form.base}
+          onClose={() => setForm(undefined)}
+        />
+      )}
       {isPending ? (
         <LoadingNotice />
       ) : error ? (
@@ -56,7 +70,7 @@ export function PricingPanel() {
           The cost of a call to a model without a price is unavailable.
         </EmptyNotice>
       ) : (
-        <PriceTable prices={prices} />
+        <PriceTable prices={prices} onReplace={(base) => setForm({ base })} />
       )}
     </div>
   );

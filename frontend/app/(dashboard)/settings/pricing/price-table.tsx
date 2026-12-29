@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import { formatDateTime, formatPrice } from "@/lib/format";
 import type { PriceRecord, Prices } from "@/lib/pricing";
 
@@ -10,7 +11,9 @@ const COLUMNS: { label: string; field: keyof Prices }[] = [
   { label: "Output", field: "output" },
 ];
 
-export function PriceTable({ prices }: { prices: PriceRecord[] }) {
+type OnReplace = (price: PriceRecord) => void;
+
+export function PriceTable({ prices, onReplace }: { prices: PriceRecord[]; onReplace: OnReplace }) {
   // `relative` keeps the hidden texts of the cells inside the scroll area.
   return (
     <div className="relative overflow-x-auto rounded-lg border bg-card">
@@ -25,11 +28,14 @@ export function PriceTable({ prices }: { prices: PriceRecord[] }) {
             ))}
             <Heading>In effect</Heading>
             <Heading>Source</Heading>
+            <Heading>
+              <span className="sr-only">Actions</span>
+            </Heading>
           </tr>
         </thead>
         <tbody className="divide-y">
           {prices.map((price) => (
-            <PriceRow key={price.id} price={price} />
+            <PriceRow key={price.id} price={price} onReplace={onReplace} />
           ))}
         </tbody>
       </table>
@@ -45,7 +51,7 @@ function Heading({ numeric = false, children }: { numeric?: boolean; children: R
   );
 }
 
-function PriceRow({ price }: { price: PriceRecord }) {
+function PriceRow({ price, onReplace }: { price: PriceRecord; onReplace: OnReplace }) {
   const { provider, model, prices_per_million: base, long_context: long } = price;
   return (
     <tr className="align-top">
@@ -76,6 +82,19 @@ function PriceRow({ price }: { price: PriceRecord }) {
       </td>
       <td className="p-3 text-xs text-muted-foreground">
         {price.origin === "admin" ? `Added by an admin: ${price.source}` : price.source}
+      </td>
+      <td className="p-2">
+        {/* Only the last price of a model can be followed by another one. */}
+        {price.effective_to === null && (
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={`New price for ${model}`}
+            onClick={() => onReplace(price)}
+          >
+            New price
+          </Button>
+        )}
       </td>
     </tr>
   );

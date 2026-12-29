@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/lib/api";
 
@@ -34,5 +34,18 @@ export function usePrices(history: boolean) {
     queryFn: ({ signal }) =>
       api<{ data: PriceRecord[] }>(`/pricing?include_history=${history}`, { signal }),
     select: ({ data }) => data,
+  });
+}
+
+export type NewPrice = Pick<
+  PriceRecord,
+  "provider" | "model" | "aliases" | "prices_per_million" | "long_context" | "effective_from" | "source"
+>;
+
+export function useAddPrice() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: NewPrice) => api<PriceRecord>("/pricing", { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: PRICING }),
   });
 }
