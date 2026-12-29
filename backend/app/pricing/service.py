@@ -1,17 +1,21 @@
 """Pricing registry rules: append-only prices, one per model at any instant (ADR 0004)."""
 
+import uuid
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import SessionFactory, transaction
-from app.core.errors import ApiError, ErrorCode
+from app.core.errors import ApiError, ErrorCode, ErrorDetail
 from app.pricing import repository
 from app.pricing.engine import select_price
 from app.pricing.models import PricingRow
 from app.pricing.types import PriceRecord
+
+_NO_OVERLAP_CONSTRAINT = "ex_pricing_records_no_overlap"
 
 
 @dataclass(frozen=True)
@@ -71,3 +75,50 @@ async def get_price(
     if chosen is None:
         raise ApiError(ErrorCode.NOT_FOUND, "Price not found.")
     return next(entry for entry in prices if entry.price is chosen)
+
+
+def _conflict(message: str, field: str, issue: str) -> ApiError:
+    return ApiError(ErrorCode.CONFLICT, message, [ErrorDetail(field=field, issue=issue)])
+
+
+async def add_price(
+    factory: SessionFactory, price: PriceRecord, source: str, admin_id: uuid.UUID
+) -> RegisteredPrice:
+    """Insert ``price`` and close the open price of the same model when it starts."""
+    row = PricingRow(
+        id=price.id,
+        provider=price.provider,
+        model=price.model,
+        aliases=sorted(price.aliases),
+        input_per_mtok=price.input_per_mtok,
+        output_per_mtok=price.output_per_mtok,
+        cached_input_per_mtok=price.cached_input_per_mtok,
+        cache_write_per_mtok=price.cache_write_per_mtok,
+        currency=price.currency,
+        effective_from=price.effective_from,
+        effective_to=price.effective_to,
+        source=source,
+        catalog_version=None,
+        created_by=admin_id,
+    )
+    start = price.effective_from
+    try:
+        async with transaction(factory) as session:
+            await repository.lock_writes(session)
+            if await repository.alias_taken(
+                session, price.provider, price.model, price.aliases, start
+            ):
+                raise _conflict(
+                    "Another model already uses one of these aliases.", "aliases", "already in use"
+                )
+            await repository.close_open_price(session, price.provider, price.model, start)
+            await repository.insert_price(session, row)
+    except IntegrityError as exc:
+        if _NO_OVERLAP_CONSTRAINT not in str(exc.orig):
+            raise
+        raise _conflict(
+            "The price range overlaps an existing one.",
+            "effective_from",
+            "must be later than the start of the current price",
+        ) from None
+    return _to_registered(row)

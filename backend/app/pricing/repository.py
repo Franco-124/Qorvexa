@@ -3,10 +3,13 @@
 from collections.abc import Collection, Sequence
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, and_, or_, select
+from sqlalchemy import ColumnElement, and_, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.pricing.models import PricingRow
+
+# Serializes writers, so that the alias check cannot race. Arbitrary, stable value.
+_WRITE_LOCK_KEY = 0x51_56_58_50  # "QVXP"
 
 
 def _named(model: str) -> ColumnElement[bool]:
@@ -15,6 +18,11 @@ def _named(model: str) -> ColumnElement[bool]:
 
 def _ends_after(at: datetime) -> ColumnElement[bool]:
     return or_(PricingRow.effective_to.is_(None), PricingRow.effective_to > at)
+
+
+async def lock_writes(session: AsyncSession) -> None:
+    """Hold a transaction-scoped advisory lock until the transaction ends."""
+    await session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _WRITE_LOCK_KEY})
 
 
 async def list_prices(
@@ -41,3 +49,35 @@ async def find_by_names(
         return []
     wanted = [and_(PricingRow.provider == provider, _named(model)) for provider, model in names]
     return (await session.scalars(select(PricingRow).where(or_(*wanted)))).all()
+
+
+async def alias_taken(
+    session: AsyncSession, provider: str, model: str, aliases: Collection[str], since: datetime
+) -> bool:
+    """Whether another model of ``provider`` uses one of ``aliases`` at or after ``since``."""
+    statement = select(PricingRow.id).where(
+        PricingRow.provider == provider,
+        PricingRow.model != model,
+        PricingRow.aliases.overlap(list(aliases)),
+        _ends_after(since),
+    )
+    return (await session.scalars(statement.limit(1))).first() is not None
+
+
+async def close_open_price(session: AsyncSession, provider: str, model: str, at: datetime) -> None:
+    """End the open price of a model at ``at``: the only update the registry ever does."""
+    await session.execute(
+        update(PricingRow)
+        .where(
+            PricingRow.provider == provider,
+            PricingRow.model == model,
+            PricingRow.effective_to.is_(None),
+            PricingRow.effective_from < at,
+        )
+        .values(effective_to=at)
+    )
+
+
+async def insert_price(session: AsyncSession, row: PricingRow) -> None:
+    session.add(row)
+    await session.flush()

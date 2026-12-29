@@ -27,3 +27,4 @@ class PricingRow(Base):
     effective_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     source: Mapped[str]
     catalog_version: Mapped[str | None]
+    created_by: Mapped[uuid.UUID | None]
