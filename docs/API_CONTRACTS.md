@@ -217,7 +217,7 @@ All endpoints require `project_id`.
   "provider": "openai",
   "model": "gpt-4.1-mini",
   "usage": { "input_tokens": 1000, "output_tokens": 500, "cached_input_tokens": 200, "cache_write_input_tokens": null, "reasoning_tokens": 0 },
-  "cost": { "amount": "0.0010000000", "currency": "USD", "source": "calculated", "reason": null, "pricing_record_id": "0193c6..." },
+  "cost": { "amount": "0.0011400000", "currency": "USD", "source": "calculated", "reason": null, "pricing_record_id": "0193c6..." },
   "metadata": { "customer_tier": "gold" },
   "content": null
 }
