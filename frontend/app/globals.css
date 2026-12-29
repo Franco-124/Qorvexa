@@ -24,6 +24,8 @@
   --success: #4ade80;
   --warning: #fbbf24;
   --destructive: #f87171;
+  /* Fill of the charts: the accent, darker, so that large shapes do not glare. */
+  --chart: #8b5cf6;
   --radius: 0.5rem;
 }
 
@@ -48,6 +50,7 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-destructive: var(--destructive);
+  --color-chart: var(--chart);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 0.25rem);
   --font-sans: -apple-system, "Segoe UI", Inter, sans-serif;
