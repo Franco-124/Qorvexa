@@ -73,6 +73,7 @@ GET /api/v1/traces?project_id=...&limit=50&cursor=eyJ0IjoiMjAyNi0xMi0xNVQxMjowMD
 - Time-bounded endpoints take `from` and `to` (default: last 24 h; maximum range 90 days; `from < to`).
 - Common filters, all optional and combinable: `provider`, `model`, `agent`, `workflow`, `environment`, `status`
   (`success` | `error`), and `metadata.<key>=<value>` (exact string match, up to 5 pairs).
+  Analytics over spans compare the values of each span; [§7](#7-traces) says how they match a trace.
 - Money is a **string** decimal to avoid float rounding: `"amount": "0.0012450000"`. Unknown is `null`, never `"0"`.
 
 ## 2. Health
