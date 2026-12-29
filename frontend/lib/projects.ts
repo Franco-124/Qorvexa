@@ -32,3 +32,25 @@ export function useCreateProject() {
     onSuccess: () => client.invalidateQueries({ queryKey: PROJECTS }),
   });
 }
+
+/** Only the fields that are present change. */
+export type ProjectChanges = Partial<
+  Pick<Project, "name" | "content_capture_enabled" | "retention_days">
+>;
+
+export function useUpdateProject(projectId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ProjectChanges) =>
+      api<Project>(`/projects/${projectId}`, { method: "PATCH", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: PROJECTS, exact: true }),
+  });
+}
+
+export function useDeleteProject(projectId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api(`/projects/${projectId}`, { method: "DELETE" }),
+    onSuccess: () => client.invalidateQueries({ queryKey: PROJECTS, exact: true }),
+  });
+}
