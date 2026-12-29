@@ -214,6 +214,7 @@ All endpoints require `project_id`.
 {
   "span_id": "00f067aa0ba902b7",
   "parent_span_id": "a3ce929d0e0e4736",
+  "orphan": false,
   "kind": "llm",
   "name": "openai.chat.completions",
   "status": "success",
@@ -232,8 +233,11 @@ All endpoints require `project_id`.
 ```
 
 `error` is `{"type", "message"}` or `null`. `content` is present only when it was captured ([ADR 0008](adr/0008-content-capture-double-opt-in.md)).
-Spans are returned in `start_time` order; the client builds the tree from `parent_span_id`. Spans whose parent has not
-arrived are attached to the root and flagged `"orphan": true`.
+Spans are returned in `start_time` order; the client builds the tree from `parent_span_id`. Every span has `orphan`:
+`true` when its parent has not arrived, so the client attaches it to the root. `usage` and `cost` are `null` on spans that
+are not LLM calls.
+
+**Event**: `{"event_id", "span_id", "name", "timestamp", "attributes"}`, in `timestamp` order.
 
 ## 8. Analytics
 
