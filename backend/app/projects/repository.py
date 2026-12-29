@@ -52,6 +52,13 @@ async def get_project(session: AsyncSession, project_id: uuid.UUID) -> ProjectRo
     return await session.scalar(select(ProjectRow).where(ProjectRow.id == project_id, *_LIVE))
 
 
+async def lock_project(session: AsyncSession, project_id: uuid.UUID) -> ProjectRow | None:
+    """A live project that cannot be deleted until the transaction ends."""
+    return await session.scalar(
+        select(ProjectRow).where(ProjectRow.id == project_id, *_LIVE).with_for_update(read=True)
+    )
+
+
 async def update_project(
     session: AsyncSession, project_id: uuid.UUID, values: Mapping[str, object]
 ) -> ProjectRow | None:

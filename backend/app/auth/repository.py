@@ -1,6 +1,7 @@
 """SQL for the auth tables. Every function runs inside the caller's transaction."""
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 
 from sqlalchemy import func, select, text, update
@@ -142,3 +143,46 @@ async def revoke_project_api_keys(
         .where(ApiKeyRow.project_id == project_id, ApiKeyRow.revoked_at.is_(None))
         .values(revoked_at=now)
     )
+
+
+async def insert_api_key(
+    session: AsyncSession,
+    project_id: uuid.UUID,
+    name: str,
+    prefix: str,
+    secret_hash: bytes,
+    now: datetime,
+) -> ApiKeyRow:
+    row = ApiKeyRow(
+        id=uuid7(),
+        project_id=project_id,
+        name=name,
+        prefix=prefix,
+        secret_hash=secret_hash,
+        created_at=now,
+    )
+    session.add(row)
+    await session.flush()
+    return row
+
+
+async def list_api_keys(session: AsyncSession, project_id: uuid.UUID) -> Sequence[ApiKeyRow]:
+    statement = (
+        select(ApiKeyRow)
+        .where(ApiKeyRow.project_id == project_id)
+        .order_by(ApiKeyRow.created_at.desc(), ApiKeyRow.id.desc())
+    )
+    return (await session.scalars(statement)).all()
+
+
+async def revoke_api_key(
+    session: AsyncSession, project_id: uuid.UUID, key_id: uuid.UUID, now: datetime
+) -> bool:
+    """Revoke a key of the project, keeping an earlier date. ``False`` if there is no such key."""
+    statement = (
+        update(ApiKeyRow)
+        .where(ApiKeyRow.project_id == project_id, ApiKeyRow.id == key_id)
+        .values(revoked_at=func.coalesce(ApiKeyRow.revoked_at, now))
+        .returning(ApiKeyRow.id)
+    )
+    return await session.scalar(statement) is not None
