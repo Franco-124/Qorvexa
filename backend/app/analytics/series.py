@@ -25,7 +25,7 @@ MAX_GROUPS = 20
 Points = dict[datetime, CallTotals]
 
 
-def _filled[Point](
+def filled[Point](
     times: list[datetime], points: Points, build: Callable[[datetime, CallTotals], Point]
 ) -> list[Point]:
     return [build(time, points.get(time) or CallTotals.empty()) for time in times]
@@ -72,7 +72,7 @@ async def costs(
             CostGroup(
                 group=total.group[0] if total.group else None,
                 total=to_cost(total),
-                series=_filled(times, points.get(total.group, {}), _cost_point),
+                series=filled(times, points.get(total.group, {}), _cost_point),
             )
             for total in totals[:MAX_GROUPS]
         ],
@@ -91,7 +91,7 @@ async def latency(
     interval = choose(period, requested)
     async with limited_transaction(factory, timeout_seconds) as session:
         rows = await call_series(session, project_id, period, filters, STEPS[interval], ORIGIN)
-    series = _filled(buckets(period, interval), dict(rows), _latency_point)
+    series = filled(buckets(period, interval), dict(rows), _latency_point)
     return LatencySeries(range=SeriesRange.of(period, interval), series=series)
 
 
@@ -109,6 +109,6 @@ async def errors(
         types = await error_types(session, project_id, period, filters)
     return ErrorSeries(
         range=SeriesRange.of(period, interval),
-        series=_filled(buckets(period, interval), dict(rows), _error_point),
+        series=filled(buckets(period, interval), dict(rows), _error_point),
         top_errors=[ErrorType(error_type=name, count=count) for name, count in types],
     )

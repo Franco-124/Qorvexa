@@ -272,7 +272,7 @@ start before the range. Buckets without calls are included.
 {
   "range": { "from": "2026-12-14T12:00:00Z", "to": "2026-12-15T12:00:00Z", "interval": "30m" },
   "totals": {
-    "cost": { "amount": "12.4810000000", "currency": "USD", "unavailable_count": 3, "complete": false },
+    "cost": { "amount": "12.4810000000", "currency": "USD", "unavailable_count": 3, "estimated_count": 0, "complete": false },
     "tokens": { "input": 1520300, "output": 301200, "cached_input": 402000, "reasoning": 1200, "unknown_count": 0 },
     "requests": 2310,
     "traces": 512,
@@ -287,6 +287,9 @@ start before the range. Buckets without calls are included.
   "recent_traces": [ "TraceSummary, up to 10" ]
 }
 ```
+
+`series[].tokens` adds input and output. `by_provider` and `by_model` are sorted by cost, the highest first. `cost` is `null`
+when no call has a known one. `recent_traces` holds the latest first.
 
 Definitions: `requests` = LLM spans; latency and error rate are computed over LLM spans; `traces` counts traces started
 in the range. Rows in `models`, `agents` and `workflows` contain `requests` (or `executions` for agents and workflows),
@@ -309,7 +312,8 @@ An execution of an agent or workflow is a span with its name whose parent does n
 }
 ```
 
-- The filters compare the own values of each LLM span, so `agent=planner` counts the calls of that agent and no others.
+- The filters compare the own values of each LLM span, so `agent=planner` counts the calls of that agent and no others. For
+  traces (`totals.traces`, `recent_traces`) they work as in [§7](#7-traces).
 - `cost` and `tokens` have the shape of [§7](#7-traces). In a model row, `cost_per_execution` is the cost per request. Like
   `cost.amount`, it is a lower bound unless `cost.complete`, and `null` when no cost is known.
 - A row of `agents` has `agent_name` and `executions` in place of `provider`, `model` and `requests`; a row of `workflows`

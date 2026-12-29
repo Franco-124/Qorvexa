@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.core.query import Filters, TimeRange
-from app.tracing.filters import span_conditions
+from app.tracing.filters import span_conditions, trace_conditions
 from app.tracing.models import SpanRow
 
 GroupBy = Literal["provider", "model", "agent", "workflow"]
@@ -137,6 +137,13 @@ async def call_series(
     size = 1 + len(groups)
     rows: list[tuple[Any, ...]] = [tuple(row) for row in await session.execute(statement)]
     return [(row[0], CallTotals(row[1:size], *row[size:])) for row in rows]
+
+
+async def count_traces(
+    session: AsyncSession, project_id: uuid.UUID, period: TimeRange, filters: Filters
+) -> int:
+    statement = select(func.count()).where(*trace_conditions(project_id, period, filters))
+    return await session.scalar(statement) or 0
 
 
 async def error_types(

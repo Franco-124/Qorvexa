@@ -4,6 +4,8 @@ from fastapi import APIRouter
 
 from app.analytics import series, service
 from app.analytics.intervals import Interval
+from app.analytics.overview import Overview
+from app.analytics.overview import overview as read_overview
 from app.analytics.schemas import AgentList, ModelList, WorkflowList
 from app.analytics.series_schemas import CostSeries, ErrorSeries, LatencySeries
 from app.auth.dependencies import AppSettings, Factory
@@ -88,3 +90,16 @@ async def errors(
 ) -> ErrorSeries:
     timeout = settings.analytics_timeout_seconds
     return await series.errors(factory, timeout, project_id, period, filters, interval)
+
+
+@router.get("/overview")
+async def overview(
+    project_id: SelectedProject,
+    period: SelectedRange,
+    filters: CommonFilters,
+    factory: Factory,
+    settings: AppSettings,
+    interval: Interval | None = None,
+) -> Overview:
+    timeout = settings.analytics_timeout_seconds
+    return await read_overview(factory, timeout, project_id, period, filters, interval)
