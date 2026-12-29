@@ -29,5 +29,8 @@ target-version = "py312"
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "ANN", "T20", "S", "PT", "ASYNC"]
 ignore = ["S101", "S603"]
 
+[tool.ruff.lint.per-file-ignores]
+"../benchmarks/*" = ["T201"]  # it prints its results
+
 [tool.mypy]
 strict = true

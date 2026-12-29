@@ -45,6 +45,6 @@ jobs:
           cache-dependency-glob: e2e/uv.lock
       - name: Check the end-to-end test
         working-directory: e2e
-        run: uv sync --locked && uv run ruff check . && uv run ruff format --check . && uv run mypy .
+        run: uv sync --locked && uv run ruff check . ../benchmarks && uv run ruff format --check . ../benchmarks && uv run mypy . ../benchmarks
       - name: Install the platform and use it as a user does
         run: docker/test-compose.sh uv run --project e2e pytest -q e2e
