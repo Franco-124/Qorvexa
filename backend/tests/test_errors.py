@@ -38,6 +38,14 @@ def app(app: FastAPI) -> FastAPI:
     return app
 
 
+@pytest.mark.parametrize("path", ["/health", "/api/v1/projects", "/nothing"])
+def test_no_response_may_be_stored_or_read_as_another_type(client: TestClient, path: str) -> None:
+    headers = client.get(path).headers
+
+    assert headers["Cache-Control"] == "no-store"
+    assert headers["X-Content-Type-Options"] == "nosniff"
+
+
 def test_responses_carry_a_generated_ulid_request_id(client: TestClient) -> None:
     response = client.get("/health")
 

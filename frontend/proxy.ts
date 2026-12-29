@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { contentSecurityPolicy } from "@/lib/content-security-policy";
 import { loginPath } from "@/lib/login-path";
 
 const DEFAULT_BACKEND_URL = "http://localhost:8000";
@@ -19,9 +20,19 @@ export function proxy(request: NextRequest): NextResponse {
   }
   // Only a shortcut: the backend validates the session on every request that returns data.
   if (pathname === "/login" || request.cookies.has(SESSION_COOKIE)) {
-    return NextResponse.next();
+    return pageWithPolicy(request);
   }
   return NextResponse.redirect(new URL(loginPath(pathname + search), request.nextUrl.origin));
+}
+
+/** Next.js reads the nonce from the policy in the request, and adds it to the scripts of the page. */
+function pageWithPolicy(request: NextRequest): NextResponse {
+  const policy = contentSecurityPolicy(crypto.randomUUID());
+  const headers = new Headers(request.headers);
+  headers.set("Content-Security-Policy", policy);
+  const response = NextResponse.next({ request: { headers } });
+  response.headers.set("Content-Security-Policy", policy);
+  return response;
 }
 
 function forwardToBackend(pathname: string, search: string): NextResponse {

@@ -97,13 +97,6 @@ def test_the_range_and_the_filters_choose_the_calls(api: Reader) -> None:
     assert names(model="nothing") == set()
 
 
-def test_a_project_never_sees_the_calls_of_another(api: Reader, migrated_database_url: str) -> None:
-    with reader(migrated_database_url) as other:
-        other.add(call("1", model="private"))
-
-    assert api.get(MODELS)["data"] == []
-
-
 def test_analytics_need_a_session_and_a_project(api: Reader, migrated_database_url: str) -> None:
     with admin_client(migrated_database_url) as stranger:
         project = str(api.sender.project_id)

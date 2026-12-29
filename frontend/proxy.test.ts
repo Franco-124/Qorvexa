@@ -49,4 +49,18 @@ describe("proxy", () => {
 
     expect(response.headers.get("x-middleware-next")).toBe("1");
   });
+
+  it("gives each page a policy that only runs its own scripts", () => {
+    const policies = ["/login", "/login"].map((path) => {
+      const response = proxy(new NextRequest(`http://dashboard.example${path}`));
+      const policy = response.headers.get("content-security-policy") ?? "";
+      // Next.js takes the nonce of its scripts from the header of the request.
+      expect(response.headers.get("x-middleware-request-content-security-policy")).toBe(policy);
+      return policy;
+    });
+
+    expect(policies[0]).toMatch(/script-src 'self' 'nonce-[\w-]{36}' 'strict-dynamic';/);
+    expect(policies[0]).toContain("frame-ancestors 'none'");
+    expect(policies[0]).not.toEqual(policies[1]);
+  });
 });
