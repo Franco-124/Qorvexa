@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 
 import { CostValue, costNotes } from "@/components/cost-value";
+import { useProject } from "@/components/project-provider";
 import { StatTile } from "@/components/stat-tile";
 import { EmptyNotice, ErrorNotice, LoadingNotice } from "@/components/ui/notice";
 import { totalTokens, type Overview } from "@/lib/analytics";
 import { formatCount, formatDuration, formatPercent } from "@/lib/format";
+import { projectPath } from "@/lib/project-path";
 import { useProjectData } from "@/lib/use-project-data";
 import { cn } from "@/lib/utils";
 
@@ -16,6 +19,9 @@ import { RecentTraces } from "./recent-traces";
 
 export function OverviewPanel() {
   const { data, error, isPlaceholderData, refetch } = useProjectData<Overview>("/analytics/overview");
+  const search = useSearchParams();
+  const { project } = useProject();
+  const tracesHref = `${projectPath(project?.slug ?? "", "traces")}?${search}`;
   if (error) return <ErrorNotice error={error} onRetry={() => void refetch()} />;
   if (!data) return <LoadingNotice />;
   if (data.totals.requests === 0 && data.totals.traces === 0) return <NoData />;
@@ -43,7 +49,7 @@ export function OverviewPanel() {
           />
         </div>
       )}
-      <RecentTraces traces={data.recent_traces} />
+      <RecentTraces traces={data.recent_traces} allHref={tracesHref} />
     </div>
   );
 }
