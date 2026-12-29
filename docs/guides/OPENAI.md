@@ -77,6 +77,6 @@ asyncio.run(answer())
 | Messages and answer | Only with [content capture](../PRIVACY.md#store-prompts-and-answers) |
 
 Only `chat.completions.create` and `responses.create` are recorded. For other calls, such as embeddings, use
-[a span of your own](../SDK_API.md#33-span-handle).
+[a span of your own](INSTRUMENTATION.md#record-a-call-to-any-provider).
 
 A model without a price has cost `unavailable`, never zero. Add its price under **Settings > Pricing**.

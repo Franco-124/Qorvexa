@@ -5,6 +5,7 @@ answer with fixtures, and ``Client`` keeps its records in memory.
 """
 
 import re
+import threading
 from collections import Counter
 from pathlib import Path
 
@@ -71,6 +72,10 @@ def _run(guide: str, monkeypatch: pytest.MonkeyPatch) -> list[RecordingClient]:
         ("QUICKSTART.md", {"trace": 1, "tool": 1, "llm": 1}),
         ("guides/OPENAI.md", {"trace": 1, "llm": 5}),
         ("guides/ANTHROPIC.md", {"trace": 1, "llm": 5}),
+        (
+            "guides/INSTRUMENTATION.md",
+            {"trace": 9, "agent": 4, "tool": 5, "retrieval": 1, "llm": 1, None: 1},
+        ),
     ],
 )
 def test_the_code_of_a_guide_records_what_it_says(
@@ -83,7 +88,10 @@ def test_the_code_of_a_guide_records_what_it_says(
 
     records = [record for client in clients for record in client.records]
     assert Counter(record.get("kind") for record in records) == kinds
-    assert [record.message for record in caplog.records if record.name == "qorvexa"] == []
+    # The clients of other tests can still be sending in their own threads.
+    here = threading.get_ident()
+    warnings = [record.message for record in caplog.records if record.thread == here]
+    assert warnings == []
     for record in records:
         if record.get("kind") == "llm":
             assert record["llm"]["usage"]["input_tokens"] is not None  # type: ignore[index]
