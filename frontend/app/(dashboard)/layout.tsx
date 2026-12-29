@@ -18,7 +18,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     <QueryProvider>
       <ProjectProvider>
         <div className="flex min-h-dvh flex-col md:flex-row">
-          <header className="flex flex-wrap items-center gap-3 border-b bg-card p-3 md:w-52 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch md:border-r md:border-b-0">
+          <header className="flex flex-wrap items-center gap-3 border-b bg-card p-3 md:sticky md:top-0 md:h-dvh md:w-52 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch md:border-r md:border-b-0">
             <Link href="/" className="flex items-center gap-2 px-2 py-1 font-semibold">
               <Image src="/qorvexa-mark.svg" alt="" width={22} height={22} unoptimized priority />
               <span className="max-md:sr-only">Qorvexa</span>
