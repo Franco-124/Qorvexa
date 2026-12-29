@@ -3,7 +3,7 @@ import re
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.errors import ApiError, ErrorCode
 
@@ -12,6 +12,13 @@ ULID = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}")
 
 class Item(BaseModel):
     name: str = Field(min_length=1, max_length=120)
+
+    @field_validator("name")
+    @classmethod
+    def _not_reserved(cls, name: str) -> str:
+        if name == "reserved":
+            raise ValueError("must not be reserved")
+        return name
 
 
 @pytest.fixture
@@ -75,6 +82,13 @@ def test_validation_error_lists_fields_without_echoing_input(client: TestClient)
     assert error["code"] == "validation_error"
     assert [detail["field"] for detail in error["details"]] == ["name"]
     assert "y" * 121 not in response.text
+
+
+def test_the_message_of_our_own_rules_has_no_library_prefix(client: TestClient) -> None:
+    response = client.post("/test/items", json={"name": "reserved"})
+
+    details = response.json()["error"]["details"]
+    assert details == [{"field": "name", "issue": "must not be reserved"}]
 
 
 def test_malformed_json_is_bad_request(client: TestClient) -> None:
