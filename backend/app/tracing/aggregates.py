@@ -93,15 +93,17 @@ async def call_totals(
     period: TimeRange,
     filters: Filters,
     group_by: tuple[GroupBy, ...] = (),
+    *,
+    unnamed: bool = False,
 ) -> list[CallTotals]:
-    """One row per group, the most expensive first. Calls without a group are left out."""
+    """One row per group, the most expensive first. ``unnamed`` adds the calls without a group."""
     groups = [_GROUPS[name] for name in group_by]
     statement = (
         select(*groups, *_TOTALS)
         .where(
             SpanRow.kind == "llm",
             *span_conditions(project_id, period, filters),
-            *(column.is_not(None) for column in groups),
+            *(column.is_not(None) for column in groups if not unnamed),
         )
         .group_by(*groups)
         .order_by(func.sum(SpanRow.cost_amount).desc().nulls_last(), func.count().desc(), *groups)

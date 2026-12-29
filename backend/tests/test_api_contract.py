@@ -13,7 +13,7 @@ from tests.markdown import DOCS, json_examples, section, table_rows
 CONTRACT = (DOCS / "API_CONTRACTS.md").read_text(encoding="utf-8")
 
 # Documented, not implemented yet. Remove each one when its endpoint is added.
-PLANNED = {("GET", f"/api/v1/analytics/{name}") for name in ("overview", "costs")}
+PLANNED = {("GET", "/api/v1/analytics/overview")}
 
 Operation = tuple[str, str]
 
@@ -152,7 +152,7 @@ def test_response_examples_match(
 
 
 def test_analytics_examples_match(openapi: dict[str, Any]) -> None:
-    _, model, latency, errors = json_examples(section(CONTRACT, "## 8. Analytics"))
+    _, model, costs, latency, errors = json_examples(section(CONTRACT, "## 8. Analytics"))
     models = _response(openapi, "GET", "/api/v1/analytics/models")
 
     _assert_same_fields(openapi, models["properties"]["data"], [model], "ModelRow")
@@ -163,7 +163,7 @@ def test_analytics_examples_match(openapi: dict[str, Any]) -> None:
     ):
         rows = _response(openapi, "GET", f"/api/v1/analytics/{path}")["properties"]["data"]
         _assert_same_fields(openapi, rows, [common | names], path)
-    for path, example in (("latency", latency), ("errors", errors)):
+    for path, example in (("costs", costs), ("latency", latency), ("errors", errors)):
         response = _response(openapi, "GET", f"/api/v1/analytics/{path}")
         _assert_same_fields(openapi, response, example, path)
 

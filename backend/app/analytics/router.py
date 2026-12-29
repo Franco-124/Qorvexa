@@ -5,10 +5,11 @@ from fastapi import APIRouter
 from app.analytics import series, service
 from app.analytics.intervals import Interval
 from app.analytics.schemas import AgentList, ModelList, WorkflowList
-from app.analytics.series_schemas import ErrorSeries, LatencySeries
+from app.analytics.series_schemas import CostSeries, ErrorSeries, LatencySeries
 from app.auth.dependencies import AppSettings, Factory
 from app.core.query import CommonFilters, SelectedRange
 from app.projects.dependencies import SelectedProject
+from app.tracing.aggregates import GroupBy
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
@@ -47,6 +48,20 @@ async def workflows(
 ) -> WorkflowList:
     timeout = settings.analytics_timeout_seconds
     return await service.by_workflow(factory, timeout, project_id, period, filters)
+
+
+@router.get("/costs")
+async def costs(
+    project_id: SelectedProject,
+    period: SelectedRange,
+    filters: CommonFilters,
+    factory: Factory,
+    settings: AppSettings,
+    interval: Interval | None = None,
+    group_by: GroupBy | None = None,
+) -> CostSeries:
+    timeout = settings.analytics_timeout_seconds
+    return await series.costs(factory, timeout, project_id, period, filters, interval, group_by)
 
 
 @router.get("/latency")
