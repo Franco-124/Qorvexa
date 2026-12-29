@@ -26,4 +26,14 @@ pnpm test
 pnpm build
 ```
 
+## Container image
+
+[`docker/frontend.Dockerfile`](../docker/frontend.Dockerfile) builds an image that runs as a non-root user and works with a
+read-only file system. From the repository root:
+
+```bash
+docker build -f docker/frontend.Dockerfile -t qorvexa-frontend frontend
+docker/test-frontend-image.sh qorvexa-frontend   # start it with a stand-in backend and check it
+```
+
 CI runs the same checks ([`frontend.yml`](../.github/workflows/frontend.yml)).
