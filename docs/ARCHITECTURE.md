@@ -89,7 +89,7 @@ FastAPI application, one process, modules with explicit boundaries ([ADR 0001](a
 | `ingestion` | Ingestion endpoints and their rate limit, batch validation, costs, content policy | `core`, `auth`, `projects`, `pricing`, `tracing` |
 | `tracing` | Traces, spans and events: idempotent storage, trace totals, read models and endpoints, pagination | `core`, `projects` |
 | `retention` | Daily job: expired traces, deleted projects, dead sessions | `core`, `auth`, `projects`, `tracing` |
-| `analytics` | Aggregations: overview, models, agents, workflows, costs, latency, errors | `core` |
+| `analytics` | Aggregations: overview, models, agents, workflows, costs, latency, errors. Their SQL over the telemetry tables lives in `tracing` | `core`, `auth`, `projects`, `tracing` |
 
 Inside each module: `router.py` (HTTP only) → `service.py` (rules, transactions) → `repository.py` (SQL).
 Pydantic v2 schemas live at the HTTP boundary; SQLAlchemy 2.x models stay inside repositories. Database access is async (`asyncpg`).
