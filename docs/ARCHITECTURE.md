@@ -221,6 +221,8 @@ The backend makes **no outbound network calls**: no telemetry, update checks or 
 | Exactly-once | **Not claimed.** |
 | Application safety | SDK failures never raise into application code and never block it. |
 
+The [reliability suite](../reliability/README.md) checks these guarantees with the real SDK, backend and database.
+
 ## 8. Performance budgets (MVP targets)
 
 | Area | Target | How it is measured |

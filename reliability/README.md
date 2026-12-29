@@ -9,6 +9,10 @@ application never notices, and each record is stored once or counted as lost.
 | Database down or silent, then back | The backend stays up; every record is stored once |
 | The answer to a batch is lost | The SDK sends it again; totals do not change |
 | Backend restart | Every record is stored once |
+| Full queue | New records are dropped and counted |
+| Malformed requests | `4xx` or per-record rejections; the backend keeps working |
+| Unknown model | The cost is `unavailable` |
+| The application ends, with or without a backend | Same output and exit code; queued records are sent if there is a backend |
 
 From the root of the repository, with [uv](https://docs.astral.sh/uv/) and a PostgreSQL user that can create databases:
 
