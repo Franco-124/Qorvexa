@@ -1,0 +1,24 @@
+name: compose
+
+on:
+  pull_request:
+    paths: ["docker-compose.yml", ".env.example", "docker/**", ".github/workflows/compose.yml"]
+  push:
+    branches: [main]
+    paths: ["docker-compose.yml", ".env.example", "docker/**", ".github/workflows/compose.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compose-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: Install with Docker Compose
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install and check
+        run: docker/test-compose.sh
