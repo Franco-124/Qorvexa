@@ -27,6 +27,6 @@ describe("proxy", () => {
   it("never lets the request path choose another host", () => {
     vi.stubEnv("QORVEXA_BACKEND_URL", "http://backend:8000");
 
-    expect(new URL(rewriteOf("/api//evil.example/x") ?? "").host).toBe("backend:8000");
+    expect(new URL(rewriteOf("//evil.example/api/x") ?? "").host).toBe("backend:8000");
   });
 });

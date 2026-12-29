@@ -11,8 +11,11 @@ const DEFAULT_BACKEND_URL = "http://localhost:8000";
  */
 export function proxy(request: NextRequest): NextResponse {
   const { pathname, search } = request.nextUrl;
-  const backend = process.env.QORVEXA_BACKEND_URL || DEFAULT_BACKEND_URL;
-  return NextResponse.rewrite(new URL(`${pathname}${search}`, backend));
+  const target = new URL(process.env.QORVEXA_BACKEND_URL || DEFAULT_BACKEND_URL);
+  // Assigned, not resolved against the base: a path such as `//host/x` cannot change the host.
+  target.pathname = pathname;
+  target.search = search;
+  return NextResponse.rewrite(target);
 }
 
 export const config = { matcher: "/api/:path*" };
