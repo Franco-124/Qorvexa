@@ -18,12 +18,14 @@ from pydantic import (
     Field,
     JsonValue,
     StringConstraints,
+    WithJsonSchema,
     model_validator,
 )
 from pydantic_core import PydanticCustomError, to_json
 
 MAX_RECORDS_PER_BATCH = 500
 MAX_METADATA_KEYS = 64
+MAX_METADATA_KEY_CHARS = 64
 MAX_METADATA_BYTES = 16 * 1024
 MAX_USAGE_DETAILS_BYTES = 4 * 1024
 MAX_ERROR_MESSAGE_CHARS = 2048
@@ -85,8 +87,8 @@ def _check_metadata(value: object) -> object:
     """Checked as a whole, so that errors name ``metadata`` and not the developer's keys."""
     if not isinstance(value, dict) or len(value) > MAX_METADATA_KEYS:
         raise _error(f"must be an object with at most {MAX_METADATA_KEYS} keys")
-    if any(not 1 <= len(key) <= 64 for key in value):
-        raise _error("keys must have 1-64 characters")
+    if any(not 1 <= len(key) <= MAX_METADATA_KEY_CHARS for key in value):
+        raise _error(f"keys must have 1-{MAX_METADATA_KEY_CHARS} characters")
     if any(isinstance(item, dict | list) for item in value.values()):
         raise _error("values must be strings, numbers, booleans or null")
     if len(to_json(value)) > MAX_METADATA_BYTES:
@@ -104,17 +106,32 @@ def _text(max_length: int, pattern: str | None = None) -> StringConstraints:
     return StringConstraints(min_length=1, max_length=max_length, pattern=pattern)
 
 
+def _hex_id(length: int) -> WithJsonSchema:
+    return WithJsonSchema({"type": "string", "pattern": f"^(?!0+$)[0-9a-f]{{{length}}}$"})
+
+
 EventId = Annotated[uuid.UUID, BeforeValidator(_parse_uuid)]
 TraceId = Annotated[
-    str, StringConstraints(pattern=r"^[0-9a-f]{32}$"), AfterValidator(_not_all_zeros)
+    str, StringConstraints(pattern=r"^[0-9a-f]{32}$"), AfterValidator(_not_all_zeros), _hex_id(32)
 ]
 SpanId = Annotated[
-    str, StringConstraints(pattern=r"^[0-9a-f]{16}$"), AfterValidator(_not_all_zeros)
+    str, StringConstraints(pattern=r"^[0-9a-f]{16}$"), AfterValidator(_not_all_zeros), _hex_id(16)
 ]
 Timestamp = Annotated[datetime, BeforeValidator(_parse_timestamp)]
 Name = Annotated[str, _text(256)]
 Label = Annotated[str, _text(128)]
-Metadata = Annotated[dict[str, str | int | float | bool | None], BeforeValidator(_check_metadata)]
+Metadata = Annotated[
+    dict[str, str | int | float | bool | None],
+    BeforeValidator(_check_metadata),
+    WithJsonSchema(
+        {
+            "type": "object",
+            "maxProperties": MAX_METADATA_KEYS,
+            "propertyNames": {"minLength": 1, "maxLength": MAX_METADATA_KEY_CHARS},
+            "additionalProperties": {"type": ["string", "number", "boolean", "null"]},
+        }
+    ),
+]
 TokenCount = Annotated[int, Field(strict=True, ge=0, le=MAX_TOKENS)]
 
 
@@ -154,7 +171,11 @@ class Usage(WireModel):
 
 
 class ReportedCost(WireModel):
-    amount: Annotated[Decimal, BeforeValidator(_parse_amount)]
+    amount: Annotated[
+        Decimal,
+        BeforeValidator(_parse_amount),
+        WithJsonSchema({"type": "string", "description": "Decimal, from 0 to less than 10^6."}),
+    ]
     currency: Literal["USD"]  # the only one of the MVP: totals cannot mix currencies
 
 

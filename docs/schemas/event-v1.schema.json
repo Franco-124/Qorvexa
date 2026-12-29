@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Content": {
+      "description": "Captured input and output: any JSON. Stored only with the double opt-in (ADR 0008).",
+      "properties": {
+        "input": {"$ref": "#/$defs/JsonValue", "default": null},
+        "output": {"$ref": "#/$defs/JsonValue", "default": null}
+      },
+      "title": "Content",
+      "type": "object"
+    },
+    "EventRecord": {
+      "properties": {
+        "event_type": {"const": "event", "title": "Event Type", "type": "string"},
+        "event_id": {"format": "uuid", "title": "Event Id", "type": "string"},
+        "trace_id": {"pattern": "^(?!0+$)[0-9a-f]{32}$", "title": "Trace Id", "type": "string"},
+        "span_id": {
+          "anyOf": [{"pattern": "^(?!0+$)[0-9a-f]{16}$", "type": "string"}, {"type": "null"}],
+          "title": "Span Id"
+        },
+        "name": {"maxLength": 256, "minLength": 1, "title": "Name", "type": "string"},
+        "timestamp": {"format": "date-time", "title": "Timestamp", "type": "string"},
+        "attributes": {
+          "additionalProperties": {"type": ["string", "number", "boolean", "null"]},
+          "maxProperties": 64,
+          "propertyNames": {"maxLength": 64, "minLength": 1},
+          "title": "Attributes",
+          "type": "object"
+        }
+      },
+      "required": ["event_type", "event_id", "trace_id", "span_id", "name", "timestamp"],
+      "title": "EventRecord",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "Llm": {
+      "properties": {
+        "provider": {"maxLength": 64, "minLength": 1, "title": "Provider", "type": "string"},
+        "model": {"maxLength": 128, "minLength": 1, "title": "Model", "type": "string"},
+        "usage": {"anyOf": [{"$ref": "#/$defs/Usage"}, {"type": "null"}]},
+        "reported_cost": {"anyOf": [{"$ref": "#/$defs/ReportedCost"}, {"type": "null"}], "default": null}
+      },
+      "required": ["provider", "model", "usage"],
+      "title": "Llm",
+      "type": "object"
+    },
+    "ReportedCost": {
+      "properties": {
+        "amount": {"description": "Decimal, from 0 to less than 10^6.", "title": "Amount", "type": "string"},
+        "currency": {"const": "USD", "title": "Currency", "type": "string"}
+      },
+      "required": ["amount", "currency"],
+      "title": "ReportedCost",
+      "type": "object"
+    },
+    "SdkInfo": {
+      "properties": {
+        "name": {"maxLength": 32, "minLength": 1, "title": "Name", "type": "string"},
+        "version": {"maxLength": 32, "minLength": 1, "title": "Version", "type": "string"}
+      },
+      "required": ["name", "version"],
+      "title": "SdkInfo",
+      "type": "object"
+    },
+    "SpanError": {
+      "properties": {
+        "type": {"maxLength": 128, "minLength": 1, "title": "Type", "type": "string"},
+        "message": {"anyOf": [{"type": "string"}, {"type": "null"}], "title": "Message"}
+      },
+      "required": ["type", "message"],
+      "title": "SpanError",
+      "type": "object"
+    },
+    "SpanRecord": {
+      "properties": {
+        "event_type": {"const": "span", "title": "Event Type", "type": "string"},
+        "event_id": {"format": "uuid", "title": "Event Id", "type": "string"},
+        "trace_id": {"pattern": "^(?!0+$)[0-9a-f]{32}$", "title": "Trace Id", "type": "string"},
+        "span_id": {"pattern": "^(?!0+$)[0-9a-f]{16}$", "title": "Span Id", "type": "string"},
+        "parent_span_id": {
+          "anyOf": [{"pattern": "^(?!0+$)[0-9a-f]{16}$", "type": "string"}, {"type": "null"}],
+          "title": "Parent Span Id"
+        },
+        "kind": {
+          "enum": ["trace", "agent", "workflow", "llm", "tool", "retrieval", "custom"],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {"maxLength": 256, "minLength": 1, "title": "Name", "type": "string"},
+        "start_time": {"format": "date-time", "title": "Start Time", "type": "string"},
+        "end_time": {"format": "date-time", "title": "End Time", "type": "string"},
+        "duration_ms": {"maximum": 604800000, "minimum": 0, "title": "Duration Ms", "type": "number"},
+        "status": {"enum": ["success", "error"], "title": "Status", "type": "string"},
+        "error": {"anyOf": [{"$ref": "#/$defs/SpanError"}, {"type": "null"}]},
+        "agent_name": {
+          "anyOf": [{"maxLength": 128, "minLength": 1, "type": "string"}, {"type": "null"}],
+          "default": null,
+          "title": "Agent Name"
+        },
+        "workflow_name": {
+          "anyOf": [{"maxLength": 128, "minLength": 1, "type": "string"}, {"type": "null"}],
+          "default": null,
+          "title": "Workflow Name"
+        },
+        "environment": {
+          "anyOf": [
+            {"maxLength": 64, "minLength": 1, "pattern": "^[A-Za-z0-9_.-]+$", "type": "string"},
+            {"type": "null"}
+          ],
+          "default": null,
+          "title": "Environment"
+        },
+        "llm": {"anyOf": [{"$ref": "#/$defs/Llm"}, {"type": "null"}], "default": null},
+        "metadata": {
+          "additionalProperties": {"type": ["string", "number", "boolean", "null"]},
+          "maxProperties": 64,
+          "propertyNames": {"maxLength": 64, "minLength": 1},
+          "title": "Metadata",
+          "type": "object"
+        },
+        "content": {"anyOf": [{"$ref": "#/$defs/Content"}, {"type": "null"}], "default": null}
+      },
+      "required": [
+        "event_type",
+        "event_id",
+        "trace_id",
+        "span_id",
+        "parent_span_id",
+        "kind",
+        "name",
+        "start_time",
+        "end_time",
+        "duration_ms",
+        "status",
+        "error"
+      ],
+      "title": "SpanRecord",
+      "type": "object"
+    },
+    "Usage": {
+      "description": "Normalized token usage. ``None`` means unknown, never zero (ADR 0004).",
+      "properties": {
+        "input_tokens": {
+          "anyOf": [{"maximum": 1000000000, "minimum": 0, "type": "integer"}, {"type": "null"}],
+          "default": null,
+          "title": "Input Tokens"
+        },
+        "output_tokens": {
+          "anyOf": [{"maximum": 1000000000, "minimum": 0, "type": "integer"}, {"type": "null"}],
+          "default": null,
+          "title": "Output Tokens"
+        },
+        "cached_input_tokens": {
+          "anyOf": [{"maximum": 1000000000, "minimum": 0, "type": "integer"}, {"type": "null"}],
+          "default": null,
+          "title": "Cached Input Tokens"
+        },
+        "cache_write_input_tokens": {
+          "anyOf": [{"maximum": 1000000000, "minimum": 0, "type": "integer"}, {"type": "null"}],
+          "default": null,
+          "title": "Cache Write Input Tokens"
+        },
+        "reasoning_tokens": {
+          "anyOf": [{"maximum": 1000000000, "minimum": 0, "type": "integer"}, {"type": "null"}],
+          "default": null,
+          "title": "Reasoning Tokens"
+        },
+        "details": {
+          "anyOf": [
+            {"additionalProperties": {"$ref": "#/$defs/JsonValue"}, "type": "object"},
+            {"type": "null"}
+          ],
+          "default": null,
+          "title": "Details"
+        }
+      },
+      "title": "Usage",
+      "type": "object"
+    }
+  },
+  "description": "What an SDK sends. The backend checks more: dates, sizes and rules between fields.",
+  "properties": {
+    "schema_version": {"maximum": 1, "minimum": 1, "title": "Schema Version", "type": "integer"},
+    "sdk": {"$ref": "#/$defs/SdkInfo"},
+    "records": {
+      "items": {
+        "discriminator": {
+          "mapping": {"event": "#/$defs/EventRecord", "span": "#/$defs/SpanRecord"},
+          "propertyName": "event_type"
+        },
+        "oneOf": [{"$ref": "#/$defs/SpanRecord"}, {"$ref": "#/$defs/EventRecord"}]
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "title": "Records",
+      "type": "array"
+    }
+  },
+  "required": ["schema_version", "sdk", "records"],
+  "title": "Qorvexa event batch v1",
+  "type": "object"
+}
