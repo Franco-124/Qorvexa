@@ -13,7 +13,7 @@
 | Isolation | Traces, keys and the seven analytics endpoints never show the data of another project. Each one has a test |
 | CSRF | Changes without the header, or from another or a `null` origin, answer `403`. The API allows no cross-origin request |
 | Session | The cookie is `HttpOnly` and `SameSite=Lax`, and `Secure` when the public URL is HTTPS |
-| Limits | The fifth login in a minute answers `429`, also with a false `X-Forwarded-For`. A body over 1 MiB answers `413` |
+| Limits | The sixth login in a minute from one address, or for one email, answers `429`, also with a false `X-Forwarded-For`. A body over 1 MiB answers `413` |
 | Proxy of the dashboard | No path can change the host that receives the request |
 | Secrets | The database has Argon2id and hashes. Passwords, keys and rejected payloads do not appear in the logs |
 | Containers | The backend and dashboard run without root, with a read-only disk and no capabilities. Ports listen on `127.0.0.1` |
