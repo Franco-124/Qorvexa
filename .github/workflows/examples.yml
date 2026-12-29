@@ -1,0 +1,52 @@
+name: examples
+
+on:
+  pull_request:
+    paths:
+      - "examples/**"
+      - "sdk/python/**"
+      - "docs/schemas/**"
+      - ".github/workflows/examples.yml"
+      - "!**/*.md"
+  push:
+    branches: [main]
+    paths:
+      - "examples/**"
+      - "sdk/python/**"
+      - "docs/schemas/**"
+      - ".github/workflows/examples.yml"
+      - "!**/*.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: examples-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Examples
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      UV_PYTHON: "3.12"
+    defaults:
+      run:
+        working-directory: examples
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: examples/uv.lock
+      - name: Install
+        run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: Type check
+        run: |
+          for file in */main.py; do uv run mypy "$file"; done  # each one is a separate program
+          uv run mypy tests
+      - name: Test
+        run: uv run pytest
