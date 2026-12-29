@@ -299,7 +299,8 @@ An execution of an agent or workflow is a span of `kind` `agent` or `workflow`.
 ```
 
 Prices above are illustrative. `POST` requires `effective_from` ≥ the current record's `effective_from`; it never edits
-or deletes existing records. `origin` is `catalog` or `admin`.
+or deletes existing records. `origin` is `catalog` or `admin`. Without `at`, the list holds the prices in effect now;
+`include_history=true` returns every record and ignores `at`.
 
 ## 10. Compatibility rules
 

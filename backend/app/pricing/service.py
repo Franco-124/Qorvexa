@@ -1,0 +1,73 @@
+"""Pricing registry rules: append-only prices, one per model at any instant (ADR 0004)."""
+
+from collections.abc import Collection
+from dataclasses import dataclass
+from datetime import datetime
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import SessionFactory, transaction
+from app.core.errors import ApiError, ErrorCode
+from app.pricing import repository
+from app.pricing.engine import select_price
+from app.pricing.models import PricingRow
+from app.pricing.types import PriceRecord
+
+
+@dataclass(frozen=True)
+class RegisteredPrice:
+    """A price and where it came from. ``catalog_version`` is ``None`` for admin prices."""
+
+    price: PriceRecord
+    source: str
+    catalog_version: str | None
+
+
+def _to_record(row: PricingRow) -> PriceRecord:
+    return PriceRecord(
+        id=row.id,
+        provider=row.provider,
+        model=row.model,
+        aliases=frozenset(row.aliases),
+        input_per_mtok=row.input_per_mtok,
+        output_per_mtok=row.output_per_mtok,
+        cached_input_per_mtok=row.cached_input_per_mtok,
+        cache_write_per_mtok=row.cache_write_per_mtok,
+        currency=row.currency,
+        effective_from=row.effective_from,
+        effective_to=row.effective_to,
+    )
+
+
+def _to_registered(row: PricingRow) -> RegisteredPrice:
+    return RegisteredPrice(_to_record(row), row.source, row.catalog_version)
+
+
+async def load_prices(
+    session: AsyncSession, names: Collection[tuple[str, str]]
+) -> list[PriceRecord]:
+    """Prices of all dates for ``(provider, model or alias)`` pairs, to use with ``select_price``.
+
+    Ingestion calls it once per batch, inside its own transaction.
+    """
+    return [_to_record(row) for row in await repository.find_by_names(session, names)]
+
+
+async def list_prices(
+    factory: SessionFactory, provider: str | None, model: str | None, at: datetime | None
+) -> list[RegisteredPrice]:
+    """Prices in effect at ``at``, or the whole history when ``None``."""
+    async with transaction(factory) as session:
+        rows = await repository.list_prices(session, provider, model, at)
+    return [_to_registered(row) for row in rows]
+
+
+async def get_price(
+    factory: SessionFactory, provider: str, model: str, at: datetime
+) -> RegisteredPrice:
+    """The price that costs would use at ``at``, chosen by the same rule as the cost engine."""
+    prices = await list_prices(factory, provider, model, at)
+    chosen = select_price([entry.price for entry in prices], provider, model, at)
+    if chosen is None:
+        raise ApiError(ErrorCode.NOT_FOUND, "Price not found.")
+    return next(entry for entry in prices if entry.price is chosen)
