@@ -149,6 +149,7 @@ Rules for each field: [DATA_MODEL.md §3](DATA_MODEL.md#3-tenancy).
 ```
 
 `secret` appears **only** in the creation response. It is never logged and cannot be retrieved again.
+The list is newest first and includes revoked keys. Revoking a key again is `204` and keeps the first `revoked_at`.
 
 ## 6. Ingestion
 

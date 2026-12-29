@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import repository
+from app.auth.models import ApiKeyRow
 from app.auth.tokens import hash_token
 from app.core.database import SessionFactory, transaction
 from app.core.errors import ApiError, ErrorCode
@@ -38,6 +39,18 @@ class NewApiKey:
 
     prefix: str
     secret: str = field(repr=False)
+
+
+@dataclass(frozen=True)
+class ApiKey:
+    """What can be shown about a key after its creation."""
+
+    id: uuid.UUID
+    name: str
+    prefix: str
+    created_at: datetime
+    last_used_at: datetime | None
+    revoked_at: datetime | None
 
 
 @dataclass(frozen=True)
@@ -103,6 +116,40 @@ async def verify_api_key(
     key = IngestionKey(key_id=row.id, project_id=row.project_id)
     cache.put(key_hash, key, now, generation)
     return key
+
+
+def _to_api_key(row: ApiKeyRow) -> ApiKey:
+    return ApiKey(
+        id=row.id,
+        name=row.name,
+        prefix=row.prefix,
+        created_at=row.created_at,
+        last_used_at=row.last_used_at,
+        revoked_at=row.revoked_at,
+    )
+
+
+async def create_key(
+    session: AsyncSession, project_id: uuid.UUID, name: str, now: datetime
+) -> tuple[ApiKey, str]:
+    """Create a key in the caller's transaction. Returns it with the full key, only this time."""
+    new = new_api_key()
+    row = await repository.insert_api_key(
+        session, project_id, name, new.prefix, hash_token(new.secret), now
+    )
+    return _to_api_key(row), new.secret
+
+
+async def list_keys(session: AsyncSession, project_id: uuid.UUID) -> list[ApiKey]:
+    return [_to_api_key(row) for row in await repository.list_api_keys(session, project_id)]
+
+
+async def revoke_key(
+    session: AsyncSession, project_id: uuid.UUID, key_id: uuid.UUID, now: datetime
+) -> None:
+    """Revoke one key in the caller's transaction, or raise ``404``."""
+    if not await repository.revoke_api_key(session, project_id, key_id, now):
+        raise ApiError(ErrorCode.NOT_FOUND, "API key not found.")
 
 
 async def revoke_project_keys(session: AsyncSession, project_id: uuid.UUID, now: datetime) -> None:

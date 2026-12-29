@@ -1,4 +1,4 @@
-"""Project rules: slugs, uniqueness, settings and soft delete (DATA_MODEL §3 and §6.2)."""
+"""Project rules: slugs, settings, API keys and soft delete (DATA_MODEL §3 and §6.2)."""
 
 import re
 import unicodedata
@@ -91,6 +91,19 @@ async def _unique_slug(factory: SessionFactory) -> AsyncIterator[AsyncSession]:
         ) from None
 
 
+@asynccontextmanager
+async def _revocation(
+    factory: SessionFactory, cache: api_keys.ApiKeyCache
+) -> AsyncIterator[AsyncSession]:
+    """A transaction that revokes keys. The cache forgets them once it ends."""
+    try:
+        async with transaction(factory) as session:
+            yield session
+    finally:
+        # Also when the request is cancelled: the commit may already have happened.
+        cache.clear()
+
+
 async def create_project(
     factory: SessionFactory,
     *,
@@ -145,11 +158,35 @@ async def delete_project(
     factory: SessionFactory, cache: api_keys.ApiKeyCache, project_id: uuid.UUID, now: datetime
 ) -> None:
     """Hide the project and revoke its keys at once. The retention job purges its data."""
-    try:
-        async with transaction(factory) as session:
-            values = {"deleted_at": now, "updated_at": now}
-            _found(await repository.update_project(session, project_id, values))
-            await api_keys.revoke_project_keys(session, project_id, now)
-    finally:
-        # Also when the request is cancelled: the commit may already have happened.
-        cache.clear()
+    async with _revocation(factory, cache) as session:
+        values = {"deleted_at": now, "updated_at": now}
+        _found(await repository.update_project(session, project_id, values))
+        await api_keys.revoke_project_keys(session, project_id, now)
+
+
+async def create_key(
+    factory: SessionFactory, project_id: uuid.UUID, name: str, now: datetime
+) -> tuple[api_keys.ApiKey, str]:
+    """Create an API key. The second value is the full key, which cannot be read again."""
+    async with transaction(factory) as session:
+        # The lock makes a concurrent deletion wait, so that it also revokes this key.
+        _found(await repository.lock_project(session, project_id))
+        return await api_keys.create_key(session, project_id, name, now)
+
+
+async def list_keys(factory: SessionFactory, project_id: uuid.UUID) -> list[api_keys.ApiKey]:
+    async with transaction(factory) as session:
+        _found(await repository.get_project(session, project_id))
+        return await api_keys.list_keys(session, project_id)
+
+
+async def revoke_key(
+    factory: SessionFactory,
+    cache: api_keys.ApiKeyCache,
+    project_id: uuid.UUID,
+    key_id: uuid.UUID,
+    now: datetime,
+) -> None:
+    async with _revocation(factory, cache) as session:
+        _found(await repository.get_project(session, project_id))
+        await api_keys.revoke_key(session, project_id, key_id, now)
