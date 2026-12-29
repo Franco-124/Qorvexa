@@ -21,6 +21,7 @@ from app.pricing.catalog import catalogs_loaded
 from app.pricing.router import router as pricing_router
 from app.projects.keys_router import router as keys_router
 from app.projects.router import router as projects_router
+from app.tracing.router import router as tracing_router
 
 API_PREFIX = "/api/v1"
 LOGIN_ATTEMPTS_PER_MINUTE = 5
@@ -63,4 +64,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(pricing_router, prefix=API_PREFIX)
     app.include_router(keys_router, prefix=API_PREFIX)
     app.include_router(ingestion_router, prefix=API_PREFIX)
+    app.include_router(tracing_router, prefix=API_PREFIX)
     return app
