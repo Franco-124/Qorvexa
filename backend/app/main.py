@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.analytics.router import router as analytics_router
 from app.auth.api_keys import ApiKeyCache
 from app.auth.rate_limit import SlidingWindowLimiter
 from app.auth.router import router as auth_router
@@ -69,4 +70,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(keys_router, prefix=API_PREFIX)
     app.include_router(ingestion_router, prefix=API_PREFIX)
     app.include_router(tracing_router, prefix=API_PREFIX)
+    app.include_router(analytics_router, prefix=API_PREFIX)
     return app

@@ -15,7 +15,7 @@ CONTRACT = (DOCS / "API_CONTRACTS.md").read_text(encoding="utf-8")
 # Documented, not implemented yet. Remove each one when its endpoint is added.
 PLANNED = {
     ("GET", f"/api/v1/analytics/{name}")
-    for name in ("overview", "costs", "latency", "errors", "models", "agents", "workflows")
+    for name in ("overview", "costs", "latency", "errors", "agents", "workflows")
 }
 
 Operation = tuple[str, str]
@@ -152,6 +152,13 @@ def test_response_examples_match(
     example = json_examples(section(CONTRACT, heading))[0]
 
     _assert_same_fields(openapi, _response(openapi, *operation), example, heading)
+
+
+def test_analytics_examples_match(openapi: dict[str, Any]) -> None:
+    _, model = json_examples(section(CONTRACT, "## 8. Analytics"))
+    models = _response(openapi, "GET", "/api/v1/analytics/models")
+
+    _assert_same_fields(openapi, models["properties"]["data"], [model], "ModelRow")
 
 
 def test_trace_examples_match(openapi: dict[str, Any]) -> None:

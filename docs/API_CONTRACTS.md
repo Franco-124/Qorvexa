@@ -254,15 +254,15 @@ are not LLM calls.
 All endpoints take `project_id`, the time range and the common filters. Optional `interval` (`1m`, `5m`, `1h`, `1d`) sets
 time-series buckets; by default it is chosen to return about 60 points.
 
-| Method | Path | Returns |
-|---|---|---|
-| `GET` | `/api/v1/analytics/overview` | Totals + time series + distributions (below) |
-| `GET` | `/api/v1/analytics/costs` | Cost time series, optionally `group_by=model\|provider\|agent\|workflow` |
-| `GET` | `/api/v1/analytics/latency` | P50/P95/P99 and average latency time series of LLM spans |
-| `GET` | `/api/v1/analytics/errors` | Error rate time series + top `error_type` values |
-| `GET` | `/api/v1/analytics/models` | One row per provider + model |
-| `GET` | `/api/v1/analytics/agents` | One row per `agent_name` |
-| `GET` | `/api/v1/analytics/workflows` | One row per `workflow_name` |
+| Method | Path | Query | Success |
+|---|---|---|---|
+| `GET` | `/api/v1/analytics/overview` | `project_id`, common filters, `interval` | `200` Totals + time series + distributions (below) |
+| `GET` | `/api/v1/analytics/costs` | `project_id`, common filters, `interval`, `group_by` | `200` Cost time series, optionally `group_by=model\|provider\|agent\|workflow` |
+| `GET` | `/api/v1/analytics/latency` | `project_id`, common filters, `interval` | `200` P50/P95/P99 and average latency time series of LLM spans |
+| `GET` | `/api/v1/analytics/errors` | `project_id`, common filters, `interval` | `200` Error rate time series + top `error_type` values |
+| `GET` | `/api/v1/analytics/models` | `project_id`, common filters | `200` One row per provider + model |
+| `GET` | `/api/v1/analytics/agents` | `project_id`, common filters | `200` One row per `agent_name` |
+| `GET` | `/api/v1/analytics/workflows` | `project_id`, common filters | `200` One row per `workflow_name` |
 
 **Overview**
 
@@ -290,6 +290,26 @@ Definitions: `requests` = LLM spans; latency and error rate are computed over LL
 in the range. Rows in `models`, `agents` and `workflows` contain `requests` (or `executions` for agents and workflows),
 `cost`, `cost_per_execution`, `tokens`, `latency_ms` and `error_rate`, and workflows also list `agents`.
 An execution of an agent or workflow is a span of `kind` `agent` or `workflow`.
+
+**A row of `models`** (`200 {"data": [ModelRow]}`, the most expensive first)
+
+```json
+{
+  "provider": "openai",
+  "model": "gpt-4.1-mini",
+  "requests": 1800,
+  "cost": { "amount": "6.0200000000", "currency": "USD", "unavailable_count": 3, "estimated_count": 0, "complete": false },
+  "cost_per_execution": "0.0033444444",
+  "tokens": { "input": 1520300, "output": 301200, "cached_input": 402000, "reasoning": null, "unknown_count": 0 },
+  "latency_ms": { "avg": 1180.4, "p50": 940.0, "p95": 3020.5, "p99": 6100.0 },
+  "error_rate": 0.012
+}
+```
+
+- The filters compare the own values of each LLM span, so `agent=planner` counts the calls of that agent and no others.
+- `cost` and `tokens` have the shape of [§7](#7-traces). In a model row, `cost_per_execution` is the cost per request. Like
+  `cost.amount`, it is a lower bound unless `cost.complete`, and `null` when no cost is known.
+- A query longer than `QORVEXA_ANALYTICS_TIMEOUT_SECONDS` (default 10) stops and returns `503`.
 
 ## 9. Pricing
 
