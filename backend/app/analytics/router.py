@@ -3,7 +3,7 @@
 from fastapi import APIRouter
 
 from app.analytics import service
-from app.analytics.schemas import ModelList
+from app.analytics.schemas import AgentList, ModelList, WorkflowList
 from app.auth.dependencies import AppSettings, Factory
 from app.core.query import CommonFilters, SelectedRange
 from app.projects.dependencies import SelectedProject
@@ -21,3 +21,27 @@ async def models(
 ) -> ModelList:
     timeout = settings.analytics_timeout_seconds
     return await service.by_model(factory, timeout, project_id, period, filters)
+
+
+@router.get("/agents")
+async def agents(
+    project_id: SelectedProject,
+    period: SelectedRange,
+    filters: CommonFilters,
+    factory: Factory,
+    settings: AppSettings,
+) -> AgentList:
+    timeout = settings.analytics_timeout_seconds
+    return await service.by_agent(factory, timeout, project_id, period, filters)
+
+
+@router.get("/workflows")
+async def workflows(
+    project_id: SelectedProject,
+    period: SelectedRange,
+    filters: CommonFilters,
+    factory: Factory,
+    settings: AppSettings,
+) -> WorkflowList:
+    timeout = settings.analytics_timeout_seconds
+    return await service.by_workflow(factory, timeout, project_id, period, filters)

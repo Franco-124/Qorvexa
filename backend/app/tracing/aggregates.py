@@ -1,12 +1,13 @@
 """Totals over many spans, for ``app.analytics``. Runs inside the caller's transaction."""
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.query import Filters, TimeRange
 from app.tracing.filters import span_conditions
@@ -41,12 +42,38 @@ class CallTotals:
     latency_p95: float | None
     latency_p99: float | None
 
+    @classmethod
+    def empty(cls, *group: str) -> Self:
+        return cls(group, 0, 0, None, 0, 0, None, None, None, None, 0, None, None, None, None)
 
+
+@dataclass(frozen=True, slots=True)
+class ExecutionTotals:
+    """Totals of the executions of one agent or workflow (ADR 0012)."""
+
+    name: str
+    executions: int
+    errors: int
+    latency_avg: float | None
+    latency_p50: float | None
+    latency_p95: float | None
+    latency_p99: float | None
+
+    @classmethod
+    def empty(cls, name: str) -> Self:
+        return cls(name, 0, 0, None, None, None, None)
+
+
+_ERRORS = func.count(case((SpanRow.status == "error", 1)))
+_LATENCY = (
+    func.avg(SpanRow.duration_ms),
+    *(func.percentile_cont(q).within_group(SpanRow.duration_ms) for q in (0.5, 0.95, 0.99)),
+)
 _USAGE_UNKNOWN = SpanRow.input_tokens.is_(None) | SpanRow.output_tokens.is_(None)
 # In the order of the fields of ``CallTotals``, after ``group``.
 _TOTALS = (
     func.count(),
-    func.count(case((SpanRow.status == "error", 1))),
+    _ERRORS,
     func.sum(SpanRow.cost_amount),
     func.count(case((SpanRow.cost_amount.is_(None), 1))),
     func.count(case((SpanRow.cost_source == "estimated", 1))),
@@ -55,8 +82,7 @@ _TOTALS = (
     func.sum(SpanRow.cached_input_tokens),
     func.sum(SpanRow.reasoning_tokens),
     func.count(case((_USAGE_UNKNOWN, 1))),
-    func.avg(SpanRow.duration_ms),
-    *(func.percentile_cont(q).within_group(SpanRow.duration_ms) for q in (0.5, 0.95, 0.99)),
+    *_LATENCY,
 )
 
 
@@ -82,3 +108,54 @@ async def call_totals(
     size = len(groups)
     rows: list[tuple[Any, ...]] = [tuple(row) for row in await session.execute(statement)]
     return [CallTotals(row[:size], *row[size:]) for row in rows]
+
+
+async def execution_totals(
+    session: AsyncSession,
+    project_id: uuid.UUID,
+    period: TimeRange,
+    filters: Filters,
+    group_by: Literal["agent", "workflow"],
+) -> list[ExecutionTotals]:
+    """One row per name. An execution is a span whose parent does not have the same name."""
+    name = _GROUPS[group_by]
+    parent = aliased(SpanRow)
+    parent_name = parent.agent_name if group_by == "agent" else parent.workflow_name
+    # Only LLM spans have a provider and a model, and an execution is rarely one of them.
+    own = replace(filters, provider=None, model=None)
+    statement = (
+        select(name, func.count(), _ERRORS, *_LATENCY)
+        .outerjoin(
+            parent,
+            (parent.project_id == SpanRow.project_id) & (parent.span_id == SpanRow.parent_span_id),
+        )
+        .where(
+            name.is_not(None),
+            parent_name.is_distinct_from(name),
+            *span_conditions(project_id, period, own),
+        )
+        .group_by(name)
+    )
+    rows: list[tuple[Any, ...]] = [tuple(row) for row in await session.execute(statement)]
+    return [ExecutionTotals(*row) for row in rows]
+
+
+async def agents_by_workflow(
+    session: AsyncSession, project_id: uuid.UUID, period: TimeRange, filters: Filters
+) -> dict[str, list[str]]:
+    """The agents that took part in each workflow, by name."""
+    statement = (
+        select(SpanRow.workflow_name, SpanRow.agent_name)
+        .where(
+            SpanRow.workflow_name.is_not(None),
+            SpanRow.agent_name.is_not(None),
+            *span_conditions(project_id, period, filters),
+        )
+        .distinct()
+        .order_by(SpanRow.workflow_name, SpanRow.agent_name)
+    )
+    agents: dict[str, list[str]] = {}
+    rows: list[tuple[Any, ...]] = [tuple(row) for row in await session.execute(statement)]
+    for workflow, agent in rows:
+        agents.setdefault(workflow, []).append(agent)
+    return agents

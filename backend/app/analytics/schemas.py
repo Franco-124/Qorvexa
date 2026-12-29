@@ -1,11 +1,12 @@
 """Analytics as the API shows them (API_CONTRACTS §8). Unknown values are ``None``, never zero."""
 
 from decimal import Decimal
+from typing import Any
 
 from pydantic import BaseModel
 
 from app.core.totals import Cost, Money, Tokens
-from app.tracing.aggregates import CallTotals
+from app.tracing.aggregates import CallTotals, ExecutionTotals
 
 
 class Latency(BaseModel):
@@ -30,6 +31,32 @@ class ModelRow(BaseModel):
 
 class ModelList(BaseModel):
     data: list[ModelRow]
+
+
+class ExecutionRow(BaseModel):
+    executions: int
+    cost: Cost
+    cost_per_execution: Money | None
+    tokens: Tokens
+    latency_ms: Latency
+    error_rate: float | None
+
+
+class AgentRow(ExecutionRow):
+    agent_name: str
+
+
+class AgentList(BaseModel):
+    data: list[AgentRow]
+
+
+class WorkflowRow(ExecutionRow):
+    workflow_name: str
+    agents: list[str]
+
+
+class WorkflowList(BaseModel):
+    data: list[WorkflowRow]
 
 
 def to_cost(totals: CallTotals) -> Cost:
@@ -57,7 +84,7 @@ def to_tokens(totals: CallTotals) -> Tokens:
     )
 
 
-def to_latency(totals: CallTotals) -> Latency:
+def to_latency(totals: CallTotals | ExecutionTotals) -> Latency:
     return Latency(
         avg=totals.latency_avg,
         p50=totals.latency_p50,
@@ -82,3 +109,17 @@ def to_model_row(totals: CallTotals) -> ModelRow:
         latency_ms=to_latency(totals),
         error_rate=rate(totals.errors, totals.requests),
     )
+
+
+def to_execution_fields(calls: CallTotals, executions: ExecutionTotals) -> dict[str, Any]:
+    """Cost and tokens come from the LLM calls; latency and errors, from the executions."""
+    cost = to_cost(calls)
+    count = executions.executions
+    return {
+        "executions": count,
+        "cost": cost,
+        "cost_per_execution": None if cost.amount is None or not count else cost.amount / count,
+        "tokens": to_tokens(calls),
+        "latency_ms": to_latency(executions),
+        "error_rate": rate(executions.errors, count),
+    }
