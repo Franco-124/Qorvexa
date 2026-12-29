@@ -79,3 +79,14 @@ function toApiError(status: number, body: unknown): ApiError {
     requestId,
   );
 }
+
+/** A message that is safe to show for anything that `api` can throw. */
+export function errorMessage(error: unknown): string {
+  return error instanceof ApiError ? error.message : "Something went wrong. Try again.";
+}
+
+/** Validation issues by field name, to show each one next to its input. */
+export function fieldErrors(error: unknown): Record<string, string> {
+  if (!(error instanceof ApiError)) return {};
+  return Object.fromEntries(error.details.map(({ field, issue }) => [field, issue]));
+}

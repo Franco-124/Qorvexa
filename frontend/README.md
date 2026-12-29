@@ -4,7 +4,7 @@ Next.js dashboard of [Qorvexa](https://github.com/Franco-124/Qorvexa). Its struc
 [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md#43-dashboard) and its visual identity in
 [`assets/brand/README.md`](../assets/brand/README.md).
 
-> **Status:** pre-alpha, being built in Phase 3. Today it has the login, the design tokens, base components and the API proxy.
+> **Status:** pre-alpha, being built in Phase 3. Today it has the login, logout and password change, the design tokens, base components and the API proxy.
 
 ## Configuration
 
