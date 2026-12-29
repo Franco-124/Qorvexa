@@ -34,8 +34,24 @@ class Project:
     updated_at: datetime
 
     def effective_retention_days(self, default: int) -> int:
-        """The project's own retention, or the instance ``default``. ``0`` keeps data forever."""
-        return default if self.retention_days is None else self.retention_days
+        return _effective_retention_days(self.retention_days, default)
+
+
+@dataclass(frozen=True)
+class StoredProject:
+    """What the retention job needs to know. ``deleted`` projects wait to be purged."""
+
+    id: uuid.UUID
+    retention_days: int | None
+    deleted: bool
+
+    def effective_retention_days(self, default: int) -> int:
+        return _effective_retention_days(self.retention_days, default)
+
+
+def _effective_retention_days(own: int | None, default: int) -> int:
+    """The project's own retention, or the instance ``default``. ``0`` keeps data forever."""
+    return default if own is None else own
 
 
 class ProjectChanges(TypedDict, total=False):
@@ -196,3 +212,15 @@ async def revoke_key(
     async with _revocation(factory, cache) as session:
         _found(await repository.get_project(session, project_id))
         await api_keys.revoke_key(session, project_id, key_id, now)
+
+
+async def list_stored_projects(factory: SessionFactory) -> list[StoredProject]:
+    """Live projects and the deleted ones that still have a row."""
+    async with transaction(factory) as session:
+        rows = await repository.list_stored_projects(session)
+    return [StoredProject(row.id, row.retention_days, row.deleted_at is not None) for row in rows]
+
+
+async def remove_project(session: AsyncSession, project_id: uuid.UUID) -> None:
+    """Remove the row of a deleted project, once nothing references it."""
+    await repository.remove_deleted_project(session, project_id)

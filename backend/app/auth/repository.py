@@ -4,7 +4,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import datetime
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import AdminSession, ApiKeyRow, User
@@ -186,3 +186,7 @@ async def revoke_api_key(
         .returning(ApiKeyRow.id)
     )
     return await session.scalar(statement) is not None
+
+
+async def delete_project_api_keys(session: AsyncSession, project_id: uuid.UUID) -> None:
+    await session.execute(delete(ApiKeyRow).where(ApiKeyRow.project_id == project_id))
