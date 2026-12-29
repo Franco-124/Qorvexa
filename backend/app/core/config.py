@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     public_url: AnyHttpUrl = AnyHttpUrl("http://localhost:3000")
     # For projects without their own retention. 0 keeps data forever.
     retention_days: int = Field(default=30, ge=0, le=MAX_RETENTION_DAYS)
+    # Largest ingestion request body.
+    max_body_bytes: int = Field(default=1024 * 1024, ge=1)
     # Read only by `qorvexa-admin bootstrap`, and only while no admin exists (ADR 0006).
     admin_email: str | None = None
     admin_password: SecretStr | None = None

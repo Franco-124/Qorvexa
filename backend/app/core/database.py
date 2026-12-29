@@ -8,7 +8,10 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import asyncpg  # type: ignore[import-untyped]
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -18,8 +21,17 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.orm import DeclarativeBase
 
 from app.core.config import Settings
+from app.core.errors import ApiError, ErrorCode
 
 logger = logging.getLogger("qorvexa.database")
+
+# Raised while connecting: refused or timed out, starting up, no free connection.
+_CONNECTION_ERRORS = (
+    OSError,
+    PoolTimeoutError,
+    asyncpg.CannotConnectNowError,
+    asyncpg.TooManyConnectionsError,
+)
 
 SessionFactory = async_sessionmaker[AsyncSession]
 
@@ -40,9 +52,18 @@ def create_session_factory(engine: AsyncEngine) -> SessionFactory:
 
 @asynccontextmanager
 async def transaction(factory: SessionFactory) -> AsyncIterator[AsyncSession]:
-    """Open a session in one transaction: commit when the block ends, roll back if it raises."""
-    async with factory.begin() as session:
-        yield session
+    """Open a session in one transaction: commit when the block ends, roll back if it raises.
+
+    When the database cannot be reached, the error becomes ``503``, so that clients retry.
+    """
+    try:
+        async with factory.begin() as session:
+            yield session
+    except (*_CONNECTION_ERRORS, DBAPIError) as exc:
+        if isinstance(exc, DBAPIError) and not exc.connection_invalidated:
+            raise
+        logger.warning("database_unavailable", extra={"error_type": type(exc).__name__})
+        raise ApiError(ErrorCode.UNAVAILABLE, "Database unavailable.") from exc
 
 
 async def ping(engine: AsyncEngine, timeout_seconds: float) -> bool:
