@@ -16,5 +16,6 @@ explicitly flag every place where they **correct** it.
 | [0008](0008-content-capture-double-opt-in.md) | Content capture requires double opt-in | Accepted |
 | [0009](0009-sdk-transport.md) | SDK transport: background worker with bounded queue | Accepted |
 | [0010](0010-postgres-only-analytics.md) | Analytics and retention on PostgreSQL only | Accepted |
+| [0011](0011-long-context-prices.md) | Two price tiers for long prompts (amends 0004) | Accepted |
 
 New ADRs: copy [0000-template.md](0000-template.md) and take the next number.

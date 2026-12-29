@@ -4,7 +4,17 @@ from collections.abc import Iterable
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 
-from app.pricing.types import Cost, CostReason, CostSource, PriceRecord, ReportedCost, Usage
+from app.pricing.types import (
+    Cost,
+    CostReason,
+    CostSource,
+    LongContextPrice,
+    PriceRecord,
+    ReportedCost,
+    Usage,
+)
+
+Rates = PriceRecord | LongContextPrice
 
 # Bump when the formula changes, so that stored costs stay reproducible.
 COST_METHOD = "v1"
@@ -42,10 +52,11 @@ def calculate_cost(
     if usage is None or usage.input_tokens is None or usage.output_tokens is None:
         return Cost(CostSource.UNAVAILABLE, reason=CostReason.MISSING_USAGE)
 
-    estimated = _lacks_needed_price(usage, price)
+    rates = _rates_for(usage.input_tokens, price)
+    estimated = _lacks_needed_price(usage, rates)
     return Cost(
         source=CostSource.ESTIMATED if estimated else CostSource.CALCULATED,
-        amount=_amount(usage.input_tokens, usage.output_tokens, usage, price),
+        amount=_amount(usage.input_tokens, usage.output_tokens, usage, rates),
         currency=price.currency,
         reason=CostReason.MISSING_PRICE_DIMENSION if estimated else None,
         method=COST_METHOD,
@@ -53,26 +64,32 @@ def calculate_cost(
     )
 
 
-def _lacks_needed_price(usage: Usage, price: PriceRecord) -> bool:
+def _rates_for(input_tokens: int, price: PriceRecord) -> Rates:
+    """The tier of the whole call: long prompts pay the long prices for every token."""
+    tier = price.long_context
+    return tier if tier is not None and input_tokens > tier.above_input_tokens else price
+
+
+def _lacks_needed_price(usage: Usage, rates: Rates) -> bool:
     return bool(
-        (usage.cached_input_tokens and price.cached_input_per_mtok is None)
-        or (usage.cache_write_input_tokens and price.cache_write_per_mtok is None)
+        (usage.cached_input_tokens and rates.cached_input_per_mtok is None)
+        or (usage.cache_write_input_tokens and rates.cache_write_per_mtok is None)
     )
 
 
-def _amount(input_tokens: int, output_tokens: int, usage: Usage, price: PriceRecord) -> Decimal:
+def _amount(input_tokens: int, output_tokens: int, usage: Usage, rates: Rates) -> Decimal:
     """Price every token once: cache reads and writes are taken out of the input total."""
     cached = usage.cached_input_tokens or 0
     cache_write = usage.cache_write_input_tokens or 0
     with localcontext(prec=_PRECISION):
         total = (
-            (input_tokens - cached - cache_write) * price.input_per_mtok
-            + cached * _or_input_price(price.cached_input_per_mtok, price)
-            + cache_write * _or_input_price(price.cache_write_per_mtok, price)
-            + output_tokens * price.output_per_mtok
+            (input_tokens - cached - cache_write) * rates.input_per_mtok
+            + cached * _or_input_price(rates.cached_input_per_mtok, rates)
+            + cache_write * _or_input_price(rates.cache_write_per_mtok, rates)
+            + output_tokens * rates.output_per_mtok
         )
         return (total / _TOKENS_PER_PRICE_UNIT).quantize(_AMOUNT_SCALE, rounding=ROUND_HALF_UP)
 
 
-def _or_input_price(dimension: Decimal | None, price: PriceRecord) -> Decimal:
-    return price.input_per_mtok if dimension is None else dimension
+def _or_input_price(dimension: Decimal | None, rates: Rates) -> Decimal:
+    return rates.input_per_mtok if dimension is None else dimension

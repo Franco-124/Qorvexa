@@ -22,6 +22,11 @@ class PricingRow(Base):
     output_per_mtok: Mapped[Decimal]
     cached_input_per_mtok: Mapped[Decimal | None]
     cache_write_per_mtok: Mapped[Decimal | None]
+    long_context_above_tokens: Mapped[int | None]
+    long_input_per_mtok: Mapped[Decimal | None]
+    long_output_per_mtok: Mapped[Decimal | None]
+    long_cached_input_per_mtok: Mapped[Decimal | None]
+    long_cache_write_per_mtok: Mapped[Decimal | None]
     currency: Mapped[str]
     effective_from: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     effective_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

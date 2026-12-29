@@ -182,6 +182,9 @@ Append-only ([ADR 0004](adr/0004-cost-accounting.md)). The application never iss
 | `aliases` | `text[]` | Exact alternative names, for example dated snapshots |
 | `input_per_mtok`, `output_per_mtok` | `numeric(18,9)` | Price per 1M tokens |
 | `cached_input_per_mtok`, `cache_write_per_mtok` | `numeric(18,9)` null | `NULL` = not applicable or unknown |
+| `long_context_above_tokens` | `bigint` null | Calls with more input tokens than this pay the `long_*` prices for every token ([ADR 0011](adr/0011-long-context-prices.md)) |
+| `long_input_per_mtok`, `long_output_per_mtok` | `numeric(18,9)` null | Set exactly when the threshold is (CHECK) |
+| `long_cached_input_per_mtok`, `long_cache_write_per_mtok` | `numeric(18,9)` null | Only with a threshold |
 | `currency` | `char(3)` | `USD` |
 | `effective_from` | `timestamptz` | |
 | `effective_to` | `timestamptz` null | `NULL` = still in effect |

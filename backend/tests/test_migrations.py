@@ -42,7 +42,7 @@ def test_upgrade_from_empty_creates_the_schema(server_database_url: str) -> None
 
     assert set(tables) >= EXPECTED_TABLES
     assert {"citext", "btree_gist"} <= set(extensions)
-    assert revision == ["0001"]
+    assert revision == ["0002"]
 
 
 def test_upgrade_creates_exactly_one_default_workspace(server_database_url: str) -> None:

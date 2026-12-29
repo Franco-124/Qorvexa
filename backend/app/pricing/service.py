@@ -13,7 +13,7 @@ from app.core.errors import ApiError, ErrorCode, ErrorDetail
 from app.pricing import repository
 from app.pricing.engine import select_price
 from app.pricing.models import PricingRow
-from app.pricing.types import PriceRecord
+from app.pricing.types import LongContextPrice, PriceRecord
 
 _NO_OVERLAP_CONSTRAINT = "ex_pricing_records_no_overlap"
 
@@ -25,6 +25,24 @@ class RegisteredPrice:
     price: PriceRecord
     source: str
     catalog_version: str | None
+
+
+def _to_long_context(row: PricingRow) -> LongContextPrice | None:
+    above, input_price, output_price = (
+        row.long_context_above_tokens,
+        row.long_input_per_mtok,
+        row.long_output_per_mtok,
+    )
+    # A check constraint keeps these three together.
+    if above is None or input_price is None or output_price is None:
+        return None
+    return LongContextPrice(
+        above_input_tokens=above,
+        input_per_mtok=input_price,
+        output_per_mtok=output_price,
+        cached_input_per_mtok=row.long_cached_input_per_mtok,
+        cache_write_per_mtok=row.long_cache_write_per_mtok,
+    )
 
 
 def _to_record(row: PricingRow) -> PriceRecord:
@@ -40,6 +58,7 @@ def _to_record(row: PricingRow) -> PriceRecord:
         currency=row.currency,
         effective_from=row.effective_from,
         effective_to=row.effective_to,
+        long_context=_to_long_context(row),
     )
 
 
@@ -85,6 +104,7 @@ async def add_price(
     factory: SessionFactory, price: PriceRecord, source: str, admin_id: uuid.UUID
 ) -> RegisteredPrice:
     """Insert ``price`` and close the open price of the same model when it starts."""
+    tier = price.long_context
     row = PricingRow(
         id=price.id,
         provider=price.provider,
@@ -94,6 +114,11 @@ async def add_price(
         output_per_mtok=price.output_per_mtok,
         cached_input_per_mtok=price.cached_input_per_mtok,
         cache_write_per_mtok=price.cache_write_per_mtok,
+        long_context_above_tokens=tier and tier.above_input_tokens,
+        long_input_per_mtok=tier and tier.input_per_mtok,
+        long_output_per_mtok=tier and tier.output_per_mtok,
+        long_cached_input_per_mtok=tier and tier.cached_input_per_mtok,
+        long_cache_write_per_mtok=tier and tier.cache_write_per_mtok,
         currency=price.currency,
         effective_from=price.effective_from,
         effective_to=price.effective_to,

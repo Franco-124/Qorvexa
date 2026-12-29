@@ -8,7 +8,15 @@ from decimal import Decimal, localcontext
 import pytest
 
 from app.pricing.engine import calculate_cost, select_price
-from app.pricing.types import Cost, CostReason, CostSource, PriceRecord, ReportedCost, Usage
+from app.pricing.types import (
+    Cost,
+    CostReason,
+    CostSource,
+    LongContextPrice,
+    PriceRecord,
+    ReportedCost,
+    Usage,
+)
 
 JAN = datetime(2026, 1, 1, tzinfo=UTC)
 JUN = datetime(2026, 6, 1, tzinfo=UTC)
@@ -138,6 +146,33 @@ def test_amount_does_not_depend_on_the_ambient_decimal_precision() -> None:
         cost = calculate_cost(Usage(123_456_789, 0), OPENAI)
 
     assert cost.amount == Decimal("49.3827156")
+
+
+LONG = LongContextPrice(
+    above_input_tokens=1000,
+    input_per_mtok=Decimal(4),
+    output_per_mtok=Decimal(8),
+    cached_input_per_mtok=Decimal(1),
+    cache_write_per_mtok=None,
+)
+
+
+@pytest.mark.parametrize(
+    ("usage", "source", "amount"),
+    [
+        pytest.param(Usage(1000, 100), "calculated", "0.00056", id="at-the-threshold"),
+        pytest.param(Usage(1001, 100), "calculated", "0.004804", id="all-tokens-at-long-prices"),
+        pytest.param(Usage(1001, 100, 1000), "calculated", "0.001804", id="cached-tokens-count"),
+        pytest.param(Usage(1001, 100, 0, 1), "estimated", "0.004804", id="no-long-cache-write"),
+    ],
+)
+def test_long_context_price(usage: Usage, source: str, amount: str) -> None:
+    price = replace(OPENAI, cache_write_per_mtok=Decimal("0.5"), long_context=LONG)
+
+    cost = calculate_cost(usage, price)
+
+    assert (cost.source, cost.amount) == (source, Decimal(amount))
+    assert cost.pricing_record_id == price.id
 
 
 def test_amount_keeps_the_currency_of_the_price() -> None:

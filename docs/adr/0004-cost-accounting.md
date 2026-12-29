@@ -1,6 +1,6 @@
 # 0004. Cost accounting and pricing registry
 
-- **Status:** Accepted (2026-12-15)
+- **Status:** Accepted (2026-12-15), amended by [ADR 0011](0011-long-context-prices.md)
 - **Date:** 2026-12-15
 - **Spec:** §7.4, §7.5, §8
 

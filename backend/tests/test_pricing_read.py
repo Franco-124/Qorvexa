@@ -86,6 +86,7 @@ def test_price_has_the_contract_shape(
             "cache_write": None,
             "output": "1.600000000",
         },
+        "long_context": None,
         "currency": "USD",
         "effective_from": "2026-01-01T00:00:00.000000Z",
         "effective_to": None,
