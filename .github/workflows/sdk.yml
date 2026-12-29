@@ -3,9 +3,14 @@ on:
   pull_request:
 jobs:
   diag:
-    strategy: {matrix: {v: ["3.10","3.13"]}}
+    strategy: {fail-fast: false, matrix: {v: ["3.10","3.12"], n: [1,2,3,4]}}
     runs-on: ubuntu-latest
+    env: {UV_PYTHON: "${{ matrix.v }}"}
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
-      - run: lscpu | grep -E 'Model name|^CPU\(s\)'; cd sdk/python && uv run -q -p ${{ matrix.v }} python -W ignore diag/p.py 2>/dev/null
+      - run: |
+          cd sdk/python; uv sync -q --locked; M=$(lscpu | grep 'Model name' | cut -d: -f2 | xargs)
+          sed -i 's/< TARGET_SECONDS_PER_SPAN, f/< 0, f/' tests/test_overhead.py
+          r() { uv run -q pytest -q "$@" 2>&1 | grep -aoE 'min.\[[^]]*' | head -1 | cut -c1-120; }
+          echo "RES $M | clean $(uv run -q python -W ignore diag/p.py 2>/dev/null | head -1) | alone $(r tests/test_overhead.py) | suite $(r)"
