@@ -2,10 +2,28 @@ name: compose
 
 on:
   pull_request:
-    paths: ["docker-compose.yml", ".env.example", "docker/**", ".github/workflows/compose.yml"]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "sdk/python/**"
+      - "e2e/**"
+      - "docker/**"
+      - "docker-compose.yml"
+      - ".env.example"
+      - ".github/workflows/compose.yml"
+      - "!**/*.md"
   push:
     branches: [main]
-    paths: ["docker-compose.yml", ".env.example", "docker/**", ".github/workflows/compose.yml"]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "sdk/python/**"
+      - "e2e/**"
+      - "docker/**"
+      - "docker-compose.yml"
+      - ".env.example"
+      - ".github/workflows/compose.yml"
+      - "!**/*.md"
 
 permissions:
   contents: read
@@ -16,9 +34,17 @@ concurrency:
 
 jobs:
   install:
-    name: Install with Docker Compose
+    name: Install and end-to-end test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - name: Install and check
-        run: docker/test-compose.sh
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: e2e/uv.lock
+      - name: Check the end-to-end test
+        working-directory: e2e
+        run: uv sync --locked && uv run ruff check . && uv run ruff format --check . && uv run mypy .
+      - name: Install the platform and use it as a user does
+        run: docker/test-compose.sh uv run --project e2e pytest -q e2e
