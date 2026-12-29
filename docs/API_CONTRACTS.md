@@ -317,6 +317,25 @@ An execution of an agent or workflow is a span with its name whose parent does n
   and `error_rate` are those of the executions. The `provider` and `model` filters choose calls, not executions.
 - A query longer than `QORVEXA_ANALYTICS_TIMEOUT_SECONDS` (default 10) stops and returns `503`.
 
+**Costs.** Without `group_by` there is one group, `null`, with every call. With it, there is one per name, the most expensive
+first, and `null` holds the calls without that name. Only the first 20 are returned; `omitted_groups` counts the rest.
+
+```json
+{
+  "range": { "from": "2026-12-14T12:00:00Z", "to": "2026-12-15T12:00:00Z", "interval": "30m" },
+  "groups": [
+    {
+      "group": "gpt-4.1-mini",
+      "total": { "amount": "6.0200000000", "currency": "USD", "unavailable_count": 0, "estimated_count": 0, "complete": true },
+      "series": [{ "t": "2026-12-14T12:00:00Z", "cost": "0.2610000000", "unavailable_count": 0 }]
+    }
+  ],
+  "omitted_groups": 0
+}
+```
+
+`cost` is `null` in a bucket whose calls have no known cost, and `0` in a bucket without calls.
+
 **Latency** (milliseconds, `null` without calls)
 
 ```json
