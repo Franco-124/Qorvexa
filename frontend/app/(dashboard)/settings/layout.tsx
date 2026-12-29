@@ -1,0 +1,17 @@
+import type { ReactNode } from "react";
+
+import { NavLinks } from "@/components/nav-links";
+
+const SECTIONS = [
+  { label: "Projects", href: "/settings/projects" },
+  { label: "Account", href: "/settings/account" },
+];
+
+export default function SettingsLayout({ children }: { children: ReactNode }) {
+  return (
+    <div className="space-y-6">
+      <NavLinks label="Settings" links={SECTIONS} className="border-b pb-3" />
+      {children}
+    </div>
+  );
+}
