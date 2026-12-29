@@ -5,7 +5,8 @@
 - **Related:** [EVENT_SCHEMA.md](EVENT_SCHEMA.md) (ingestion wire format) · [DATA_MODEL.md](DATA_MODEL.md) · [ADR 0006](adr/0006-authentication-realms.md)
 
 This document is the contract between the backend, the dashboard and the SDK. The backend's OpenAPI document
-(`GET /api/v1/openapi.json`) must match it; CI fails when they diverge.
+(`GET /api/v1/openapi.json`) must match it: `backend/tests/test_api_contract.py` compares endpoints, statuses, query parameters,
+body fields and response examples, and CI fails when they diverge.
 
 ## 1. Conventions
 
@@ -65,7 +66,7 @@ GET /api/v1/traces?project_id=...&limit=50&cursor=eyJ0IjoiMjAyNi0xMi0xNVQxMjowMD
 { "data": [ ... ], "next_cursor": "eyJ0Ijoi...", "has_more": true }
 ```
 
-`limit` defaults to 50, maximum 200. Cursors are stable under concurrent inserts (keyset on `start_time`, id).
+`limit` defaults to 50, maximum 200. Cursors are stable under concurrent inserts (keyset on the sort field and the ID).
 
 ### 1.4 Time and filters
 
