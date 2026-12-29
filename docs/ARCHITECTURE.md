@@ -88,6 +88,7 @@ FastAPI application, one process, modules with explicit boundaries ([ADR 0001](a
 | `pricing` | Pure cost engine, pricing catalog loader, pricing repository | `core` |
 | `ingestion` | Ingestion endpoints and their rate limit, batch validation, costs, content policy | `core`, `auth`, `projects`, `pricing`, `tracing` |
 | `tracing` | Traces, spans and events: idempotent storage, trace totals, read models and endpoints, pagination | `core`, `projects` |
+| `retention` | Daily job: expired traces, deleted projects, dead sessions | `core`, `auth`, `projects`, `tracing` |
 | `analytics` | Aggregations: overview, models, agents, workflows, costs, latency, errors | `core` |
 
 Inside each module: `router.py` (HTTP only) → `service.py` (rules, transactions) → `repository.py` (SQL).
@@ -158,7 +159,8 @@ Trace detail loads the trace row plus all its spans and events and builds the tr
 ### 5.4 Retention
 
 Once a day, the retention job takes an advisory lock and deletes, in batches, traces (with their spans and events) whose
-start is older than the project's retention ([ADR 0010](adr/0010-postgres-only-analytics.md)).
+start is older than the project's retention ([ADR 0010](adr/0010-postgres-only-analytics.md)). It also purges deleted
+projects and removes sessions that are no longer valid. The first run is one minute after the backend starts.
 
 ## 6. Deployment
 

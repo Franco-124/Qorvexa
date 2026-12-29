@@ -4,7 +4,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import datetime
 
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import AdminSession, ApiKeyRow, User
@@ -190,3 +190,16 @@ async def revoke_api_key(
 
 async def delete_project_api_keys(session: AsyncSession, project_id: uuid.UUID) -> None:
     await session.execute(delete(ApiKeyRow).where(ApiKeyRow.project_id == project_id))
+
+
+async def delete_dead_sessions(session: AsyncSession, now: datetime, idle_since: datetime) -> None:
+    """Delete the sessions that ``find_live_session`` can never return again."""
+    await session.execute(
+        delete(AdminSession).where(
+            or_(
+                AdminSession.revoked_at.is_not(None),
+                AdminSession.expires_at <= now,
+                AdminSession.last_seen_at <= idle_since,
+            )
+        )
+    )

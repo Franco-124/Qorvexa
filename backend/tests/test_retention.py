@@ -1,5 +1,7 @@
 """Daily deletion of expired telemetry, deleted projects and dead sessions (DATA_MODEL §6)."""
 
+import asyncio
+import hashlib
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -10,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.core.database import create_session_factory
-from app.retention import job
+from app.retention import job, schedule
 from app.retention.job import run_retention
 from app.tracing.cleanup import delete_traces
 
@@ -141,6 +143,33 @@ async def test_deleted_projects_are_purged_completely(database: Database) -> Non
     assert await database.counts(live) == _counts(1)
 
 
+async def test_dead_sessions_are_removed(database: Database) -> None:
+    user = uuid.uuid4()
+    await database.execute(
+        "INSERT INTO users (id, email, password_hash, is_admin, password_changed_at) "
+        "VALUES (:id, :email, 'x', true, now())",
+        id=user,
+        email=f"{user.hex}@example.com",
+    )
+    ages = {"live": (1, 24), "idle": (13, 24), "expired": (1, -1)}  # hours: last seen, left
+    for name, (seen, left) in ages.items():
+        await database.execute(
+            "INSERT INTO sessions (id, user_id, token_hash, created_at, last_seen_at, expires_at) "
+            "VALUES (gen_random_uuid(), :user, :hash, :seen, :seen, :expires)",
+            user=user,
+            hash=hashlib.sha256(f"{name}{user.hex}".encode()).digest(),
+            seen=NOW - timedelta(hours=seen),
+            expires=NOW + timedelta(hours=left),
+        )
+
+    await database.run()
+
+    left_over = await database.execute(
+        "SELECT expires_at > :now FROM sessions WHERE user_id = :id", now=NOW, id=user
+    )
+    assert left_over == [(True,)]
+
+
 async def test_a_second_process_does_nothing_while_one_runs(database: Database) -> None:
     project = await database.project()
     await database.trace(project, 31)
@@ -173,3 +202,25 @@ async def test_a_failing_project_does_not_stop_the_others(
 
     assert await database.counts(projects[0]) == _counts(1)
     assert await database.counts(projects[1]) == _counts(0)
+
+
+async def test_the_schedule_survives_failures(
+    database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[int] = []
+    repeated = asyncio.Event()
+
+    async def failing(*_: object) -> bool:
+        calls.append(1)
+        if len(calls) == 3:
+            repeated.set()
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(schedule, "run_retention", failing)
+    task = asyncio.create_task(
+        schedule.run_daily(database.engine, create_session_factory(database.engine), 30, 0, 0)
+    )
+    await asyncio.wait_for(repeated.wait(), timeout=5)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
