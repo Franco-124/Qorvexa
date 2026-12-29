@@ -38,7 +38,7 @@ Every non-2xx response has the same shape, except `503` from `/api/v1/health`, w
 
 | HTTP | `code` | When |
 |---|---|---|
-| 400 | `bad_request` | Malformed JSON, unknown query parameter values |
+| 400 | `bad_request` | Malformed JSON, invalid cursor, query parameter value outside its fixed list |
 | 401 | `unauthenticated` | Missing, invalid, expired or revoked credential |
 | 403 | `forbidden` | Valid credential, wrong realm or failed CSRF/Origin check |
 | 404 | `not_found` | Resource does not exist **or belongs to another project** (never reveal which) |

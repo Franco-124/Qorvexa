@@ -82,12 +82,12 @@ FastAPI application, one process, modules with explicit boundaries ([ADR 0001](a
 
 | Module | Owns | Depends on |
 |---|---|---|
-| `core` | Settings, database engine and sessions, logging, error model, request IDs | — |
+| `core` | Settings, database engine and sessions, logging, error model, request IDs, time range, filters and cursors | — |
 | `auth` | Admin user, sessions, login rate limit, CSRF checks, API key storage, verification and cache | `core` |
 | `projects` | Workspace, projects, project settings, API key management endpoints | `core`, `auth` |
 | `pricing` | Pure cost engine, pricing catalog loader, pricing repository | `core` |
 | `ingestion` | Ingestion endpoints and their rate limit, batch validation, costs, content policy | `core`, `auth`, `projects`, `pricing`, `tracing` |
-| `tracing` | Traces, spans and events: idempotent storage, trace totals, read models, trace reconstruction, pagination | `core` |
+| `tracing` | Traces, spans and events: idempotent storage, trace totals, read models and endpoints, pagination | `core`, `projects` |
 | `analytics` | Aggregations: overview, models, agents, workflows, costs, latency, errors | `core` |
 
 Inside each module: `router.py` (HTTP only) → `service.py` (rules, transactions) → `repository.py` (SQL).

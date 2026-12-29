@@ -116,6 +116,8 @@ async def _handle_validation_error(_: Request, exc: Exception) -> JSONResponse:
         ErrorDetail(field=".".join(str(part) for part in error["loc"][1:]), issue=error["msg"])
         for error in errors
     ]
+    if all(error["loc"][0] == "query" and error["type"] == "literal_error" for error in errors):
+        return error_response(ErrorCode.BAD_REQUEST, "Unknown query parameter value.", details)
     return error_response(ErrorCode.VALIDATION_ERROR, "Request validation failed.", details)
 
 
