@@ -1,7 +1,7 @@
 # Dashboard image. Build it from the repository root:
 #   docker build -f docker/frontend.Dockerfile -t qorvexa-frontend frontend
 
-FROM node:22-trixie-slim AS build
+FROM node:26-trixie-slim AS build
 ENV NEXT_TELEMETRY_DISABLED=1 COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 WORKDIR /app
 RUN corepack enable
@@ -11,7 +11,7 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build
 
-FROM node:22-trixie-slim
+FROM node:26-trixie-slim
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin qorvexa
 WORKDIR /app
 # Owned by root, so the server cannot change its own code. The standalone server does not include
