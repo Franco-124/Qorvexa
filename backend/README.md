@@ -20,6 +20,7 @@ Environment variables only. Variables added by later work units are documented h
 | `QORVEXA_MAX_BODY_BYTES` | no | `1048576` | Largest ingestion request body |
 | `QORVEXA_INGEST_RATE_PER_KEY` | no | `200` | Ingestion requests per second and API key; bursts can be twice as large |
 | `QORVEXA_MAX_CONTENT_CHARS` | no | `32000` | Longest captured input or output, as JSON text; the rest is cut |
+| `QORVEXA_RUN_MIGRATIONS` | no | `true` | Container only: apply the migrations before the server starts. With any other value, run `alembic upgrade head` yourself |
 | `QORVEXA_ADMIN_EMAIL` | first start | — | Email of the admin that `qorvexa-admin bootstrap` creates |
 | `QORVEXA_ADMIN_PASSWORD` | first start | — | Its password, 12–128 characters. Ignored once the admin exists; change it through the API |
 
@@ -73,6 +74,20 @@ QORVEXA_DATABASE_URL=postgresql+asyncpg://qorvexa:qorvexa@localhost:5432/qorvexa
 ```
 
 CI runs the same commands against a PostgreSQL 16 service ([`backend.yml`](../.github/workflows/backend.yml)).
+
+## Container image
+
+[`docker/backend.Dockerfile`](../docker/backend.Dockerfile) builds an image that runs as a non-root user. On start it applies
+the migrations, creates the admin if none exists, and serves on port 8000; if a step fails, the container stops. Replicas can
+start together: the migrations hold an advisory lock. From the repository root:
+
+```bash
+docker build -f docker/backend.Dockerfile -t qorvexa-backend backend
+docker/test-backend-image.sh qorvexa-backend   # start it with an empty database and check it
+```
+
+The files of the image must stay under 250 MB, which the script checks. Docker can report more: with the containerd image
+store it adds the compressed layers.
 
 ## Price catalog
 

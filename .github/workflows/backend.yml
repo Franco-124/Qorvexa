@@ -5,6 +5,7 @@ on:
     paths:
       - "backend/**"
       - ".github/workflows/backend.yml"
+      - "docker/*backend*"
       # Compared with the code by the tests.
       - "docs/API_CONTRACTS.md"
       - "docs/EVENT_SCHEMA.md"
@@ -14,6 +15,7 @@ on:
     paths:
       - "backend/**"
       - ".github/workflows/backend.yml"
+      - "docker/*backend*"
       # Compared with the code by the tests.
       - "docs/API_CONTRACTS.md"
       - "docs/EVENT_SCHEMA.md"
@@ -65,3 +67,16 @@ jobs:
         run: uv run mypy
       - name: Test
         run: uv run pytest
+
+  image:
+    name: Container image
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: docker build -f docker/backend.Dockerfile -t qorvexa-backend:ci backend
+      - name: Start and check
+        run: docker/test-backend-image.sh qorvexa-backend:ci

@@ -1,11 +1,14 @@
 import asyncio
+import os
+import subprocess
+import sys
 
 import pytest
 from alembic import command
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from tests.db import alembic_config, temporary_database
+from tests.db import BACKEND_DIR, alembic_config, temporary_database
 
 EXPECTED_TABLES = {
     "users",
@@ -60,6 +63,24 @@ def test_upgrade_twice_is_a_no_op(server_database_url: str) -> None:
         names = asyncio.run(_fetch_scalars(url, "SELECT name FROM workspaces"))
 
     assert names == ["Default"]
+
+
+def test_replicas_can_upgrade_at_the_same_time(server_database_url: str) -> None:
+    with temporary_database(server_database_url) as url:
+        environment = {**os.environ, "QORVEXA_DATABASE_URL": url}
+        replicas = [
+            subprocess.Popen(
+                [sys.executable, "-m", "alembic", "upgrade", "head"],
+                cwd=BACKEND_DIR,
+                env=environment,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            for _ in range(3)
+        ]
+        errors = [replica.communicate(timeout=30)[1] for replica in replicas]
+
+        assert [replica.returncode for replica in replicas] == [0, 0, 0], errors
 
 
 def test_migrations_are_forward_only(migrated_database_url: str) -> None:
