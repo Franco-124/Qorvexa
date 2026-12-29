@@ -289,7 +289,8 @@ time-series buckets; by default it is chosen to return about 60 points.
 Definitions: `requests` = LLM spans; latency and error rate are computed over LLM spans; `traces` counts traces started
 in the range. Rows in `models`, `agents` and `workflows` contain `requests` (or `executions` for agents and workflows),
 `cost`, `cost_per_execution`, `tokens`, `latency_ms` and `error_rate`, and workflows also list `agents`.
-An execution of an agent or workflow is a span of `kind` `agent` or `workflow`.
+An execution of an agent or workflow is a span with its name whose parent does not have it
+([ADR 0012](adr/0012-agent-and-workflow-executions.md)).
 
 **A row of `models`** (`200 {"data": [ModelRow]}`, the most expensive first)
 
@@ -309,6 +310,9 @@ An execution of an agent or workflow is a span of `kind` `agent` or `workflow`.
 - The filters compare the own values of each LLM span, so `agent=planner` counts the calls of that agent and no others.
 - `cost` and `tokens` have the shape of [§7](#7-traces). In a model row, `cost_per_execution` is the cost per request. Like
   `cost.amount`, it is a lower bound unless `cost.complete`, and `null` when no cost is known.
+- A row of `agents` has `agent_name` and `executions` in place of `provider`, `model` and `requests`; a row of `workflows`
+  has `workflow_name`, `executions` and `agents` (names). `cost` and `tokens` add up the LLM calls with that name; `latency_ms`
+  and `error_rate` are those of the executions. The `provider` and `model` filters choose calls, not executions.
 - A query longer than `QORVEXA_ANALYTICS_TIMEOUT_SECONDS` (default 10) stops and returns `503`.
 
 ## 9. Pricing

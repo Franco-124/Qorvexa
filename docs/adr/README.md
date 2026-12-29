@@ -17,5 +17,6 @@ explicitly flag every place where they **correct** it.
 | [0009](0009-sdk-transport.md) | SDK transport: background worker with bounded queue | Accepted |
 | [0010](0010-postgres-only-analytics.md) | Analytics and retention on PostgreSQL only | Accepted |
 | [0011](0011-long-context-prices.md) | Two price tiers for long prompts (amends 0004) | Accepted |
+| [0012](0012-agent-and-workflow-executions.md) | An execution starts where the name of the agent starts | Accepted |
 
 New ADRs: copy [0000-template.md](0000-template.md) and take the next number.
