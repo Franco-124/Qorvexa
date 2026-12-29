@@ -5,20 +5,20 @@ import { usePathname } from "next/navigation";
 
 import { cn } from "@/lib/utils";
 
-const SECTIONS = [
-  { label: "Overview", href: "/", root: "/" },
-  { label: "Settings", href: "/settings/account", root: "/settings" },
-];
+/** `root` is the path that marks the link as current, when it is not `href`. */
+type NavLink = { label: string; href: string; root?: string };
 
 function isInside(pathname: string, root: string): boolean {
   return pathname === root || (root !== "/" && pathname.startsWith(`${root}/`));
 }
 
-export function MainNav() {
+type NavLinksProps = { label: string; links: NavLink[]; className?: string };
+
+export function NavLinks({ label, links, className }: NavLinksProps) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Main" className="flex flex-1 gap-1 overflow-x-auto md:flex-col">
-      {SECTIONS.map(({ label, href, root }) => {
+    <nav aria-label={label} className={cn("flex gap-1 overflow-x-auto", className)}>
+      {links.map(({ label: text, href, root = href }) => {
         const current = isInside(pathname, root);
         return (
           <Link
@@ -30,7 +30,7 @@ export function MainNav() {
               current && "bg-accent text-foreground",
             )}
           >
-            {label}
+            {text}
           </Link>
         );
       })}
