@@ -23,12 +23,7 @@ const COUNT = new Intl.NumberFormat("en");
 const COMPACT = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const PERCENT = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 1 });
 const DOLLARS = new Intl.NumberFormat("en", { style: "currency", currency: "USD" });
-const CENTS = new Intl.NumberFormat("en", {
-  style: "currency",
-  currency: "USD",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 12,
-});
+const THREE_DIGITS = new Intl.NumberFormat("en", { maximumSignificantDigits: 3 });
 
 /** What the dashboard shows for a value that nobody reported. Unknown is not zero. */
 export const UNKNOWN = "—";
@@ -36,8 +31,10 @@ export const UNKNOWN = "—";
 /** An amount to read at a glance. Small ones keep three digits, so they never look like zero. */
 export function formatMoney(amount: string | null): string {
   if (amount === null) return UNKNOWN;
+  // Intl rounds the text itself. As a JavaScript number, 0.002865 is a little less and rounds down.
+  const exact = amount as Intl.StringNumericLiteral;
   const value = Number(amount);
-  return value === 0 || value >= 1 ? DOLLARS.format(value) : CENTS.format(Number(value.toPrecision(3)));
+  return value === 0 || value >= 1 ? DOLLARS.format(exact) : formatPrice(THREE_DIGITS.format(exact));
 }
 
 export function formatCount(value: number | null): string {
