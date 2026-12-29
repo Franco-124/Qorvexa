@@ -78,7 +78,7 @@ function TraceHeader({ trace }: { trace: TraceDetail }) {
         </p>
       )}
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Status" note={`${formatCount(trace.error_count)} failed spans`}>
+        <StatTile label="Status" note={`${formatCount(trace.error_count)} failed ${trace.error_count === 1 ? "span" : "spans"}`}>
           <StatusText status={trace.status} />
         </StatTile>
         <StatTile label="Duration" note={formatDateTime(trace.start_time)}>
