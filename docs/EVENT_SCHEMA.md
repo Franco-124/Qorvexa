@@ -77,7 +77,7 @@ A finished unit of work. Sent exactly once by the SDK, when the span ends (retri
 | `start_time`, `end_time` | string | yes | RFC 3339 UTC. `end_time ≥ start_time`. `start_time` within the last 30 days and at most 10 min in the future. |
 | `duration_ms` | number | yes | ≥ 0, ≤ 7 days. Measured with a monotonic clock; preferred over `end_time - start_time`. |
 | `status` | enum | yes | `success` or `error` |
-| `error` | object \| null | yes | Required when `status = error`: `{"type": 1–128 chars, "message": ≤ 2048 chars, truncated}` |
+| `error` | object \| null | yes | Required when `status = error`: `{"type": 1–128 chars, "message": string \| null}`. Messages over 2048 chars are cut, not rejected. |
 | `agent_name`, `workflow_name` | string \| null | no | 1–128 chars |
 | `environment` | string \| null | no | 1–64 chars, `[A-Za-z0-9_.-]` |
 | `llm` | object \| null | when `kind = llm` | Required for `llm`; **forbidden** for every other kind |
@@ -91,9 +91,9 @@ A finished unit of work. Sent exactly once by the SDK, when the span ends (retri
 | `provider` | string | yes | Lowercase, 1–64 chars: `openai`, `anthropic`, or any other provider name |
 | `model` | string | yes | 1–128 chars. The model the **provider reports** in its response; the requested model if no response. |
 | `usage` | object \| null | yes | Normalized usage, below. `null` when the provider returned none. |
-| `reported_cost` | object \| null | no | `{"amount": "0.0012", "currency": "USD"}` when the provider itself reports cost |
+| `reported_cost` | object \| null | no | `{"amount": "0.0012", "currency": "USD"}` when the provider itself reports cost. `amount` is a decimal string, ≥ 0 and < 10⁶; rounded to 10 decimals; `currency` must be `USD`, the only one of the MVP |
 
-Normalized `usage` ([ADR 0004](adr/0004-cost-accounting.md)). Every field is an integer ≥ 0 or `null` (unknown). **Never send `0` for an unknown value.**
+Normalized `usage` ([ADR 0004](adr/0004-cost-accounting.md)). Every field is an integer from 0 to 10⁹ or `null` (unknown). **Never send `0` for an unknown value.**
 
 | Field | Meaning |
 |---|---|
@@ -170,6 +170,8 @@ Sent only when the SDK runs with `capture_content=True`; stored only if the proj
 | Trace | Created by the first record that references it; totals updated only by newly inserted spans. |
 | Ordering | None required. Children and events may arrive before their parent span. |
 | Unknown fields | Ignored (forward compatibility), not stored. |
+| NUL characters | Replaced with `U+FFFD` in every string and key: PostgreSQL cannot store them. |
+| Numbers | A number outside the range of a double rejects its record. |
 
 Rejected records report one `code` per record:
 
