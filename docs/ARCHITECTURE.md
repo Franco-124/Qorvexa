@@ -83,8 +83,8 @@ FastAPI application, one process, modules with explicit boundaries ([ADR 0001](a
 | Module | Owns | Depends on |
 |---|---|---|
 | `core` | Settings, database engine and sessions, logging, error model, request IDs | — |
-| `auth` | Admin user, sessions, login rate limit, CSRF checks, API key verification | `core` |
-| `projects` | Workspace, projects, project settings, API key lifecycle | `core`, `auth` |
+| `auth` | Admin user, sessions, login rate limit, CSRF checks, API key storage, verification and cache | `core` |
+| `projects` | Workspace, projects, project settings, API key management endpoints | `core`, `auth` |
 | `pricing` | Pure cost engine, pricing catalog loader, pricing repository | `core` |
 | `ingestion` | Batch validation, idempotent persistence of spans and events, trace totals | `auth`, `pricing`, `tracing` |
 | `tracing` | Trace and span read models, trace reconstruction, pagination | `core` |

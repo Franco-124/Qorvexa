@@ -1,10 +1,11 @@
-"""FastAPI dependencies for the admin realm."""
+"""FastAPI dependencies for the admin and ingestion realms."""
 
 from datetime import UTC, datetime
 from typing import Annotated, cast
 
 from fastapi import Depends, Request
 
+from app.auth.api_keys import INVALID_API_KEY, ApiKeyCache, IngestionKey, verify_api_key
 from app.auth.rate_limit import SlidingWindowLimiter
 from app.auth.service import AUTHENTICATION_REQUIRED, Admin, authenticate
 from app.core.config import Settings
@@ -28,6 +29,13 @@ AppSettings = Annotated[Settings, Depends(get_settings)]
 
 def get_login_limiter(request: Request) -> SlidingWindowLimiter:
     return cast(SlidingWindowLimiter, request.app.state.login_limiter)
+
+
+def get_api_key_cache(request: Request) -> ApiKeyCache:
+    return cast(ApiKeyCache, request.app.state.api_key_cache)
+
+
+KeyCache = Annotated[ApiKeyCache, Depends(get_api_key_cache)]
 
 
 CSRF_HEADER = "X-Qorvexa-CSRF"
@@ -67,3 +75,16 @@ async def current_admin(request: Request, factory: Factory, settings: AppSetting
 
 
 CurrentAdmin = Annotated[Admin, Depends(current_admin)]
+
+
+async def current_ingestion_key(
+    request: Request, factory: Factory, cache: KeyCache
+) -> IngestionKey:
+    """The key of ``Authorization: Bearer``. Only that header counts: cookies are ignored."""
+    scheme, _, secret = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "bearer":
+        raise ApiError(ErrorCode.UNAUTHENTICATED, INVALID_API_KEY)
+    return await verify_api_key(factory, cache, secret, datetime.now(UTC))
+
+
+CurrentIngestionKey = Annotated[IngestionKey, Depends(current_ingestion_key)]
