@@ -2,8 +2,8 @@
 
 Thanks for your interest in Qorvexa. This guide explains how work is organized and what a good contribution looks like.
 
-> The MVP design is approved and implementation is in **Phase 1 (SDK)** and **Phase 2 (backend)**. Pick an issue from those
-> milestones; each one is a work unit from [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md).
+> The MVP is built and `v0.1.0` is being prepared. Pick an [open issue](https://github.com/Franco-124/Qorvexa/issues), or open one
+> before a larger change.
 
 ## Ground rules
 
@@ -41,7 +41,7 @@ Copy [`0000-template.md`](docs/adr/0000-template.md), use the next number, and o
 
 ## Development setup
 
-Each component will document its own setup once implementation starts:
+The README of each component has its commands:
 
 | Component | Path | Tooling |
 |---|---|---|
