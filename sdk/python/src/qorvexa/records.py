@@ -83,7 +83,8 @@ def format_timestamp(unix_ns: int) -> str:
     """RFC 3339 UTC with microsecond precision, e.g. ``2026-12-15T12:00:01.000000Z``."""
     seconds, remainder_ns = divmod(unix_ns, _NS_PER_SECOND)
     moment = datetime.fromtimestamp(seconds, tz=timezone.utc)
-    return moment.replace(microsecond=remainder_ns // 1000).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    # Not strftime: this runs twice for each span, and isoformat is several times faster.
+    return f"{moment.isoformat()[:19]}.{remainder_ns // 1000:06d}Z"
 
 
 def _llm(llm: LlmInfo) -> Record:

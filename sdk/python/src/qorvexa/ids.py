@@ -13,7 +13,6 @@ from __future__ import annotations
 import re
 import secrets
 import time
-import uuid
 from dataclasses import dataclass
 
 _TRACE_ID = re.compile(r"[0-9a-f]{32}")
@@ -25,6 +24,7 @@ _TRACEPARENT = re.compile(
 _SAMPLED_FLAG = 0x01
 _UUID_VERSION_7 = 0x7 << 76
 _UUID_VARIANT_RFC = 0b10 << 62
+_LOW_62_BITS = (1 << 62) - 1
 
 
 @dataclass(frozen=True)
@@ -49,14 +49,16 @@ def new_span_id() -> str:
 def new_event_id() -> str:
     """Return a UUIDv7 string: 48-bit Unix milliseconds followed by 74 random bits."""
     unix_ms = time.time_ns() // 1_000_000
+    random = secrets.randbits(74)  # one read of the OS source: it is most of the cost of a span
     value = (
         (unix_ms & 0xFFFF_FFFF_FFFF) << 80
         | _UUID_VERSION_7
-        | secrets.randbits(12) << 64
+        | (random >> 62) << 64
         | _UUID_VARIANT_RFC
-        | secrets.randbits(62)
+        | random & _LOW_62_BITS
     )
-    return str(uuid.UUID(int=value))
+    text = f"{value:032x}"
+    return f"{text[:8]}-{text[8:12]}-{text[12:16]}-{text[16:20]}-{text[20:]}"
 
 
 def is_valid_trace_id(value: str) -> bool:

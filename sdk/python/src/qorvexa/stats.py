@@ -27,14 +27,14 @@ class Counters:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._stats = ClientStats()
+        self._counts = dataclasses.asdict(ClientStats())
 
     def add(self, **increments: int) -> None:
         """Add to one or more counters, e.g. ``add(sent=9, rejected=1)``."""
         with self._lock:
-            changed = {name: getattr(self._stats, name) + n for name, n in increments.items()}
-            self._stats = dataclasses.replace(self._stats, **changed)
+            for name, n in increments.items():
+                self._counts[name] += n
 
     def snapshot(self) -> ClientStats:
         with self._lock:
-            return self._stats
+            return ClientStats(**self._counts)
