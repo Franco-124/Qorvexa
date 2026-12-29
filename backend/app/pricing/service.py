@@ -66,6 +66,37 @@ def _to_registered(row: PricingRow) -> RegisteredPrice:
     return RegisteredPrice(_to_record(row), row.source, row.catalog_version)
 
 
+def _to_row(
+    price: PriceRecord,
+    source: str,
+    *,
+    catalog_version: str | None = None,
+    created_by: uuid.UUID | None = None,
+) -> PricingRow:
+    tier = price.long_context
+    return PricingRow(
+        id=price.id,
+        provider=price.provider,
+        model=price.model,
+        aliases=sorted(price.aliases),
+        input_per_mtok=price.input_per_mtok,
+        output_per_mtok=price.output_per_mtok,
+        cached_input_per_mtok=price.cached_input_per_mtok,
+        cache_write_per_mtok=price.cache_write_per_mtok,
+        long_context_above_tokens=tier and tier.above_input_tokens,
+        long_input_per_mtok=tier and tier.input_per_mtok,
+        long_output_per_mtok=tier and tier.output_per_mtok,
+        long_cached_input_per_mtok=tier and tier.cached_input_per_mtok,
+        long_cache_write_per_mtok=tier and tier.cache_write_per_mtok,
+        currency=price.currency,
+        effective_from=price.effective_from,
+        effective_to=price.effective_to,
+        source=source,
+        catalog_version=catalog_version,
+        created_by=created_by,
+    )
+
+
 async def load_prices(
     session: AsyncSession, names: Collection[tuple[str, str]]
 ) -> list[PriceRecord]:
@@ -104,28 +135,7 @@ async def add_price(
     factory: SessionFactory, price: PriceRecord, source: str, admin_id: uuid.UUID
 ) -> RegisteredPrice:
     """Insert ``price`` and close the open price of the same model when it starts."""
-    tier = price.long_context
-    row = PricingRow(
-        id=price.id,
-        provider=price.provider,
-        model=price.model,
-        aliases=sorted(price.aliases),
-        input_per_mtok=price.input_per_mtok,
-        output_per_mtok=price.output_per_mtok,
-        cached_input_per_mtok=price.cached_input_per_mtok,
-        cache_write_per_mtok=price.cache_write_per_mtok,
-        long_context_above_tokens=tier and tier.above_input_tokens,
-        long_input_per_mtok=tier and tier.input_per_mtok,
-        long_output_per_mtok=tier and tier.output_per_mtok,
-        long_cached_input_per_mtok=tier and tier.cached_input_per_mtok,
-        long_cache_write_per_mtok=tier and tier.cache_write_per_mtok,
-        currency=price.currency,
-        effective_from=price.effective_from,
-        effective_to=price.effective_to,
-        source=source,
-        catalog_version=None,
-        created_by=admin_id,
-    )
+    row = _to_row(price, source, created_by=admin_id)
     start = price.effective_from
     try:
         async with transaction(factory) as session:
