@@ -134,8 +134,8 @@ One row per trace, maintained incrementally at ingest ([ADR 0005](adr/0005-trace
 | `cost_currency` | `char(3)` null | |
 | `cost_source` | `varchar(20)` null | `provider_reported`, `calculated`, `estimated`, `unavailable`; required when `kind = llm` |
 | `cost_reason` | `varchar(32)` null | For `estimated` / `unavailable`: `unknown_model`, `missing_usage`, `missing_price_dimension` |
-| `cost_method` | `varchar(16)` null | Calculation version, `v1` |
-| `pricing_record_id` | `uuid` null FK → `pricing_records.id` | The exact price used |
+| `cost_method` | `varchar(16)` null | Calculation version, `v1`; only for `calculated` and `estimated` |
+| `pricing_record_id` | `uuid` null FK → `pricing_records.id` | The exact price used; only for `calculated` and `estimated` |
 | `metadata` | `jsonb` | Developer-supplied; max 64 keys, 16 KiB |
 | `content` | `jsonb` null | Only with double opt-in; fields truncated to `QORVEXA_MAX_CONTENT_CHARS` |
 | `sdk_name`, `sdk_version` | `varchar(32)` | |
@@ -143,6 +143,14 @@ One row per trace, maintained incrementally at ingest ([ADR 0005](adr/0005-trace
 
 CHECK constraints enforce: usage and cost columns are `NULL` unless `kind = 'llm'`; cached, cache-write and reasoning
 tokens never exceed their parent total; `cost_amount IS NULL` exactly when `cost_source = 'unavailable'`.
+
+Rules the cost engine (`app.pricing.engine`) applies on top of [ADR 0004](adr/0004-cost-accounting.md):
+
+- An unknown (`null`) cached or cache-write count is billed as ordinary input, and the cost stays `calculated`.
+- A missing cache price makes the cost `estimated` only when there are tokens of that kind.
+- When both the model and the usage are unknown, `cost_reason` is `unknown_model`.
+- The model name wins over an alias; an alias shared by several models matches none of them.
+- Amounts are rounded half up to 10 decimals, once, after adding all the terms.
 
 ### `span_events`
 
