@@ -3,12 +3,27 @@
 from fastapi import APIRouter
 
 from app.auth.dependencies import Factory
+from app.core.pagination import DEFAULT_PAGE_LIMIT, PageLimit
+from app.core.query import CommonFilters, SelectedRange
 from app.projects.dependencies import SelectedProject
 from app.tracing import service
-from app.tracing.schemas import TraceDetail
+from app.tracing.schemas import TraceDetail, TracePage
 from app.tracing.span_schemas import TraceSpans
 
 router = APIRouter(prefix="/traces", tags=["traces"])
+
+
+@router.get("")
+async def list_traces(
+    project_id: SelectedProject,
+    period: SelectedRange,
+    filters: CommonFilters,
+    factory: Factory,
+    sort: service.TraceSort = "-start_time",
+    cursor: str | None = None,
+    limit: PageLimit = DEFAULT_PAGE_LIMIT,
+) -> TracePage:
+    return await service.list_traces(factory, project_id, period, filters, sort, cursor, limit)
 
 
 @router.get("/{trace_id}")

@@ -208,6 +208,14 @@ All endpoints require `project_id`.
 }
 ```
 
+- The time range selects traces by `start_time`; the default `sort` is `-start_time`. A cursor is only valid for the `sort`
+  that produced it.
+- `agent`, `workflow`, `environment` and `status` compare the trace itself, whose values come from its root span.
+  `provider` and `model` match when one LLM call has both; `metadata.*` matches when one span has every pair.
+- `tokens` and `cost.amount` add up known values only. They are `null` when no LLM call of the trace reported them, and `0`
+  only when it is known: for example, a trace without LLM calls.
+- `status` is `incomplete` while the root span has not arrived; `name` is then `null`.
+
 **TraceDetail** = TraceSummary + `root_span_id` + `metadata`. **Span**:
 
 ```json

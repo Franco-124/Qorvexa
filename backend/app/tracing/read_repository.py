@@ -1,12 +1,104 @@
 """Read queries on the telemetry tables. Every query is limited to one project."""
 
 import uuid
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal
+from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, UnaryExpression, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
+from app.core.query import Filters, TimeRange
 from app.tracing.models import SpanEventRow, SpanRow, TraceRow
+
+SortValue = datetime | Decimal | float
+
+
+@dataclass(frozen=True, slots=True)
+class Order:
+    column: (
+        InstrumentedAttribute[datetime]
+        | InstrumentedAttribute[Decimal]
+        | (InstrumentedAttribute[float])
+    )
+    descending: bool
+
+    def clauses(self) -> tuple[UnaryExpression[Any], UnaryExpression[str]]:
+        """Ties go in the opposite direction, like the index ``start_time DESC, trace_id``."""
+        if self.descending:
+            return self.column.desc(), TraceRow.trace_id.asc()
+        return self.column.asc(), TraceRow.trace_id.desc()
+
+    def after(self, value: SortValue, trace_id: str) -> ColumnElement[bool]:
+        """Rows that follow the row with ``value`` and ``trace_id``."""
+        if self.descending:
+            tie, reached = TraceRow.trace_id > trace_id, self.column <= value
+        else:
+            tie, reached = TraceRow.trace_id < trace_id, self.column >= value
+        # ``reached`` is redundant, but it lets the index skip the previous pages.
+        return and_(reached, or_(self.column != value, tie))
+
+
+ORDERS: Mapping[str, Order] = {
+    "-start_time": Order(TraceRow.start_time, descending=True),
+    "start_time": Order(TraceRow.start_time, descending=False),
+    "-cost": Order(TraceRow.cost_amount, descending=True),
+    "-duration": Order(TraceRow.duration_ms, descending=True),
+}
+
+
+def _has_span(*conditions: ColumnElement[bool]) -> ColumnElement[bool]:
+    return exists().where(
+        SpanRow.project_id == TraceRow.project_id,
+        SpanRow.trace_id == TraceRow.trace_id,
+        *conditions,
+    )
+
+
+def _matches(filters: Filters) -> list[ColumnElement[bool]]:
+    """Agent, workflow, environment and status are those of the trace; the rest, of any span."""
+    of_trace = (
+        (TraceRow.agent_name, filters.agent),
+        (TraceRow.workflow_name, filters.workflow),
+        (TraceRow.environment, filters.environment),
+        (TraceRow.status, filters.status),
+    )
+    of_call = ((SpanRow.provider, filters.provider), (SpanRow.model, filters.model))
+    conditions = [column == value for column, value in of_trace if value is not None]
+    call = [column == value for column, value in of_call if value is not None]
+    if call:
+        conditions.append(_has_span(*call))
+    if filters.metadata:
+        conditions.append(_has_span(SpanRow.span_metadata.contains(dict(filters.metadata))))
+    return conditions
+
+
+async def list_traces(
+    session: AsyncSession,
+    project_id: uuid.UUID,
+    period: TimeRange,
+    filters: Filters,
+    order: Order,
+    after: tuple[SortValue, str] | None,
+    limit: int,
+) -> Sequence[TraceRow]:
+    statement = (
+        select(TraceRow)
+        .where(
+            TraceRow.project_id == project_id,
+            TraceRow.start_time >= period.start,
+            TraceRow.start_time < period.end,
+            *_matches(filters),
+        )
+        .order_by(*order.clauses())
+        .limit(limit)
+    )
+    if after is not None:
+        statement = statement.where(order.after(*after))
+    return (await session.scalars(statement)).all()
 
 
 async def get_trace(session: AsyncSession, project_id: uuid.UUID, trace_id: str) -> TraceRow | None:
