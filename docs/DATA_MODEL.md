@@ -215,14 +215,12 @@ added by the operator.
 For each batch, in **one transaction**:
 
 ```sql
--- 1. Make sure every trace referenced by the batch exists (first span creates it)
+-- 1. Create the missing traces and lock all traces of the batch, in trace_id order (no deadlocks)
 INSERT INTO traces (project_id, trace_id, status, start_time, end_time, ...)
-VALUES (...) ON CONFLICT (project_id, trace_id) DO NOTHING;
+VALUES (...) ON CONFLICT (project_id, trace_id) DO UPDATE SET updated_at = excluded.updated_at;
 
--- 2. Insert spans; duplicates are skipped and not returned
-INSERT INTO spans (...) VALUES (...)
-ON CONFLICT DO NOTHING
-RETURNING project_id, trace_id, span_id, kind, status, cost_amount, ...;
+-- 2. Insert spans; the ones that already exist are skipped and not returned
+INSERT INTO spans (...) VALUES (...) ON CONFLICT DO NOTHING RETURNING event_id, span_id;
 
 -- 3. Add only the returned (new) spans to their trace, grouped per trace
 UPDATE traces SET span_count = span_count + :n, cost_amount = cost_amount + :cost, ...,
@@ -230,8 +228,12 @@ UPDATE traces SET span_count = span_count + :n, cost_amount = cost_amount + :cos
 WHERE project_id = :project_id AND trace_id = :trace_id;
 ```
 
-A root span also sets `root_span_id`, `name`, `status`, `agent_name`, `workflow_name`, `metadata` and `duration_ms`.
-Traces are updated in a stable order (`trace_id`) to avoid deadlocks between concurrent batches.
+- Events are inserted like spans. They never change the totals; a trace that only has events takes its times from them
+  until its first span arrives.
+- A skipped span whose `event_id` is stored is a duplicate; otherwise its `span_id` is taken, which is a conflict.
+- The first root span to arrive sets `root_span_id`, `name`, `status`, `agent_name`, `workflow_name`, `environment`,
+  `metadata` and `duration_ms`. Further roots of the same trace only count in the totals.
+- A trace created for a batch whose records were all rejected is deleted in the same transaction.
 
 ### 6.2 Deleting a project
 

@@ -80,8 +80,10 @@ async def test_new_trace_starts_with_zero_counts_and_flags(
         await connection.execute(
             text(
                 "SELECT span_count, input_tokens, usage_unknown_count, cost_amount, "
-                "cost_currency, cost_unavailable_count, metadata FROM traces"
-            )
+                "cost_currency, cost_unavailable_count, metadata FROM traces "
+                "WHERE project_id = :id"
+            ),
+            {"id": project_id},
         )
     ).one()
 
@@ -115,7 +117,9 @@ async def test_llm_span_with_unknown_usage_and_cost_is_accepted(
         ),
     )
 
-    tokens = await connection.scalar(text("SELECT input_tokens FROM spans"))
+    tokens = await connection.scalar(
+        text("SELECT input_tokens FROM spans WHERE project_id = :id"), {"id": project_id}
+    )
     assert tokens is None
 
 
@@ -228,7 +232,9 @@ async def test_event_can_arrive_before_its_span(
         },
     )
 
-    attributes = await connection.scalar(text("SELECT attributes FROM span_events"))
+    attributes = await connection.scalar(
+        text("SELECT attributes FROM span_events WHERE project_id = :id"), {"id": project_id}
+    )
     assert attributes == {}
 
 
