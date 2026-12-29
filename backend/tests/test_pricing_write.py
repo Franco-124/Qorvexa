@@ -66,6 +66,7 @@ def test_added_price_has_the_contract_shape(client: TestClient, provider: str) -
             "cache_write": None,
             "output": "1.600000000",
         },
+        "long_context": None,
         "currency": "USD",
         "effective_from": "2026-01-01T00:00:00.000000Z",
         "effective_to": None,
@@ -83,6 +84,24 @@ def test_new_price_closes_the_old_one_and_keeps_it(client: TestClient, provider:
     assert _list(client, provider, at=MAR) == [{**old, "effective_to": JUN_OUT}]
     history = _list(client, provider, include_history="true")
     assert history == [new, {**old, "effective_to": JUN_OUT}]
+
+
+def test_added_price_keeps_its_long_context_tier(client: TestClient, provider: str) -> None:
+    prices = {"input": "0.8", "output": "3.2"}
+    tier = {"above_input_tokens": 100_000, "prices_per_million": prices}
+
+    price = _add(client, provider, long_context=tier)
+
+    assert price["long_context"] == {
+        "above_input_tokens": 100_000,
+        "prices_per_million": {
+            "input": "0.800000000",
+            "cached_input": None,
+            "cache_write": None,
+            "output": "3.200000000",
+        },
+    }
+    assert client.get(f"{PRICING}/{provider}/m1").json() == price
 
 
 @pytest.mark.parametrize("start", [JAN, "2025-12-01T00:00:00Z"])
@@ -120,6 +139,7 @@ def test_alias_of_another_model_is_rejected(client: TestClient, provider: str) -
         ({"currency": "EUR"}, "currency"),
         ({"effective_from": "2026-01-01T00:00:00"}, "effective_from"),
         ({"source": ""}, "source"),
+        ({"long_context": {"above_input_tokens": 0}}, "long_context.above_input_tokens"),
     ],
 )
 def test_invalid_prices_are_rejected(

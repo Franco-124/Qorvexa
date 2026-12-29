@@ -103,3 +103,32 @@ async def test_catalog_rows_reference_their_version(connection: AsyncConnection)
     )
 
     await _price(connection, catalog_version="2026.12.1")
+
+
+TIER = {
+    "long_context_above_tokens": 100_000,
+    "long_input_per_mtok": Decimal(1),
+    "long_output_per_mtok": Decimal(2),
+}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"long_context_above_tokens": None},
+        {"long_input_per_mtok": None},
+        {"long_output_per_mtok": None},
+        {"long_context_above_tokens": 0},
+        {"long_cached_input_per_mtok": Decimal(-1)},
+    ],
+)
+async def test_long_context_tier_is_complete_or_absent(
+    connection: AsyncConnection, changes: dict[str, object]
+) -> None:
+    with pytest.raises(IntegrityError, match="ck_pricing_records_long_context"):
+        await _price(connection, **{**TIER, **changes})
+
+
+async def test_long_context_cache_price_needs_a_tier(connection: AsyncConnection) -> None:
+    with pytest.raises(IntegrityError, match="ck_pricing_records_long_context"):
+        await _price(connection, long_cache_write_per_mtok=Decimal(1))

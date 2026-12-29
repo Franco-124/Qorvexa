@@ -207,6 +207,11 @@
         {"name": "output_per_mtok", "type": "numeric(18,9)"},
         {"name": "cached_input_per_mtok", "type": "numeric(18,9) null"},
         {"name": "cache_write_per_mtok", "type": "numeric(18,9) null"},
+        {"name": "long_context_above_tokens", "type": "bigint null"},
+        {"name": "long_input_per_mtok", "type": "numeric(18,9) null"},
+        {"name": "long_output_per_mtok", "type": "numeric(18,9) null"},
+        {"name": "long_cached_input_per_mtok", "type": "numeric(18,9) null"},
+        {"name": "long_cache_write_per_mtok", "type": "numeric(18,9) null"},
         {"name": "currency", "type": "char(3)"},
         {"name": "effective_from", "type": "timestamptz"},
         {"name": "effective_to", "type": "timestamptz null"},
@@ -215,7 +220,7 @@
         {"name": "created_by", "type": "uuid null", "key": "fk", "references": "users.id"},
         {"name": "created_at", "type": "timestamptz"}
       ],
-      "width": 330
+      "width": 350
     },
     {
       "id": "pricing_catalog_versions",

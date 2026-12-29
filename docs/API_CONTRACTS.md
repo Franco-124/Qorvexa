@@ -282,7 +282,7 @@ An execution of an agent or workflow is a span of `kind` `agent` or `workflow`.
 |---|---|---|---|
 | `GET` | `/api/v1/pricing` | Admin | `200 {"data": [PricingRecord]}`; `?provider=&model=&at=<timestamp>&include_history=true` |
 | `GET` | `/api/v1/pricing/{provider}/{model}` | Admin | `200` record in effect now (or at `?at=`); matches aliases; `404` if none |
-| `POST` | `/api/v1/pricing` | Admin | `201` PricingRecord; closes the previous open record for the same model. Body: the fields below without `id`, `effective_to` and `origin`; `aliases`, `currency`, `cached_input` and `cache_write` are optional |
+| `POST` | `/api/v1/pricing` | Admin | `201` PricingRecord; closes the previous open record for the same model. Body: the fields below without `id`, `effective_to` and `origin`; `aliases`, `long_context`, `currency`, `cached_input` and `cache_write` are optional |
 
 ```json
 {
@@ -291,6 +291,7 @@ An execution of an agent or workflow is a span of `kind` `agent` or `workflow`.
   "model": "gpt-4.1-mini",
   "aliases": ["gpt-4.1-mini-2025-04-14"],
   "prices_per_million": { "input": "0.400000000", "cached_input": "0.100000000", "cache_write": null, "output": "1.600000000" },
+  "long_context": null,
   "currency": "USD",
   "effective_from": "2025-04-14T00:00:00Z",
   "effective_to": null,
@@ -303,6 +304,9 @@ Prices above are illustrative. `POST` requires `effective_from` later than the c
 that no other model of the provider uses; otherwise it returns `409`. It never edits or deletes existing records. Without
 `at`, the list holds the prices in effect now; `include_history=true` returns every record and ignores `at`. `origin` is
 `catalog` or `admin`.
+
+`long_context` is `null` or `{"above_input_tokens": 100000, "prices_per_million": {...}}`: calls with more input tokens than
+that pay those prices for every token ([ADR 0011](adr/0011-long-context-prices.md)).
 
 ## 10. Compatibility rules
 

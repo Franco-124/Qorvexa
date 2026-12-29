@@ -20,7 +20,7 @@ from app.auth.dependencies import CurrentAdmin, Factory, current_admin
 from app.core.ids import uuid7
 from app.core.timestamps import UtcTimestamp
 from app.pricing import service
-from app.pricing.types import PriceRecord
+from app.pricing.types import LongContextPrice, PriceRecord
 
 router = APIRouter(prefix="/pricing", tags=["pricing"], dependencies=[Depends(current_admin)])
 
@@ -46,11 +46,19 @@ class Prices(BaseModel):
     output: Price
 
 
+class LongContext(BaseModel):
+    """Prices of every token of a call with more than ``above_input_tokens`` input tokens."""
+
+    above_input_tokens: Annotated[int, Field(strict=True, gt=0, le=1_000_000_000)]
+    prices_per_million: Prices
+
+
 class PriceCreate(BaseModel):
     provider: Provider
     model: ModelName
     aliases: Annotated[list[ModelName], Field(max_length=50)] = []
     prices_per_million: Prices
+    long_context: LongContext | None = None
     currency: Literal["USD"] = "USD"
     effective_from: AwareDatetime
     source: Source
@@ -69,6 +77,7 @@ class PriceOut(BaseModel):
     model: str
     aliases: list[str]
     prices_per_million: Prices
+    long_context: LongContext | None
     currency: str
     effective_from: UtcTimestamp
     effective_to: UtcTimestamp | None
@@ -80,18 +89,38 @@ class PriceList(BaseModel):
     data: list[PriceOut]
 
 
+def _to_prices(rates: PriceRecord | LongContextPrice) -> Prices:
+    return Prices(
+        input=rates.input_per_mtok,
+        cached_input=rates.cached_input_per_mtok,
+        cache_write=rates.cache_write_per_mtok,
+        output=rates.output_per_mtok,
+    )
+
+
+def _to_tier(body: LongContext) -> LongContextPrice:
+    prices = body.prices_per_million
+    return LongContextPrice(
+        above_input_tokens=body.above_input_tokens,
+        input_per_mtok=prices.input,
+        output_per_mtok=prices.output,
+        cached_input_per_mtok=prices.cached_input,
+        cache_write_per_mtok=prices.cache_write,
+    )
+
+
 def _to_out(entry: service.RegisteredPrice) -> PriceOut:
     price = entry.price
+    tier = price.long_context
     return PriceOut(
         id=price.id,
         provider=price.provider,
         model=price.model,
         aliases=sorted(price.aliases),
-        prices_per_million=Prices(
-            input=price.input_per_mtok,
-            cached_input=price.cached_input_per_mtok,
-            cache_write=price.cache_write_per_mtok,
-            output=price.output_per_mtok,
+        prices_per_million=_to_prices(price),
+        long_context=tier
+        and LongContext(
+            above_input_tokens=tier.above_input_tokens, prices_per_million=_to_prices(tier)
         ),
         currency=price.currency,
         effective_from=price.effective_from,
@@ -137,5 +166,6 @@ async def add_price(body: PriceCreate, factory: Factory, admin: CurrentAdmin) ->
         currency=body.currency,
         effective_from=body.effective_from,
         effective_to=None,
+        long_context=None if body.long_context is None else _to_tier(body.long_context),
     )
     return _to_out(await service.add_price(factory, price, body.source, admin.user_id))

@@ -46,6 +46,17 @@ class Usage:
 
 
 @dataclass(frozen=True, slots=True)
+class LongContextPrice:
+    """Prices of every token of a call with more than ``above_input_tokens`` input tokens."""
+
+    above_input_tokens: int
+    input_per_mtok: Decimal
+    output_per_mtok: Decimal
+    cached_input_per_mtok: Decimal | None
+    cache_write_per_mtok: Decimal | None
+
+
+@dataclass(frozen=True, slots=True)
 class PriceRecord:
     """Price of one model, per million tokens, in ``[effective_from, effective_to)``."""
 
@@ -60,6 +71,7 @@ class PriceRecord:
     currency: str
     effective_from: datetime
     effective_to: datetime | None
+    long_context: LongContextPrice | None = None
 
     def in_effect_at(self, at: datetime) -> bool:
         return self.effective_from <= at and (self.effective_to is None or at < self.effective_to)
