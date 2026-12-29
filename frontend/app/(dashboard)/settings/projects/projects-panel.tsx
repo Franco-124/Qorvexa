@@ -33,20 +33,20 @@ function ProjectTable() {
   }
   return (
     <ul className="divide-y rounded-lg border bg-card">
-      {projects.map(({ id, name, slug }) => (
-        <li key={id} className="flex items-center gap-3 p-3 text-sm">
+      {projects.map((project) => (
+        <li key={project.id} className="flex items-center gap-3 p-3 text-sm">
           <div className="min-w-0 flex-1">
-            <p className="truncate font-medium">{name}</p>
-            <p className="truncate font-mono text-xs text-muted-foreground">{slug}</p>
+            <p className="truncate font-medium">{project.name}</p>
+            <p className="truncate font-mono text-xs text-muted-foreground">{project.slug}</p>
           </div>
-          {id === current?.id ? (
+          {project.id === current?.id ? (
             <span className="px-3 text-xs text-muted-foreground">Selected</span>
           ) : (
             <Button
               variant="outline"
               size="sm"
-              aria-label={`Select ${name}`}
-              onClick={() => select(id)}
+              aria-label={`Select ${project.name}`}
+              onClick={() => select(project)}
             >
               Select
             </Button>
@@ -68,9 +68,9 @@ function CreateProjectForm() {
     create.mutate(
       { name: String(new FormData(form).get("name")) },
       {
-        onSuccess: ({ id }) => {
+        onSuccess: (project) => {
           form.reset();
-          select(id);
+          select(project);
         },
       },
     );

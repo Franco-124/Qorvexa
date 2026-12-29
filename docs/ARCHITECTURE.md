@@ -100,14 +100,15 @@ Next.js (App Router), React, TypeScript, Tailwind CSS, shadcn/ui, Recharts, TanS
 
 ```text
 frontend/
-  app/            routes: /login, /[project]/overview, /traces, /traces/[traceId], /models, /agents, /workflows, /settings
-  features/       one folder per section: api hooks, components, types
-  components/     shared UI primitives
-  lib/            API client (fetch wrapper with CSRF header), formatting of cost/tokens/latency
+  app/            routes: /login, /settings/*, /projects/[slug]/{overview,traces,traces/[traceId],models,agents,workflows};
+                  the components and tests of a page live next to it
+  components/     shared components and UI primitives
+  lib/            API client (fetch wrapper with CSRF header), one file of types and hooks per resource, formatting
 ```
 
 - All API calls go to the same origin (`/api/v1/...`); Next.js rewrites them to the backend over the internal Compose network.
-- Unauthenticated users are redirected to `/login` by middleware that checks the session with `GET /api/v1/auth/me`.
+- `proxy.ts` sends visitors without a session cookie to `/login`. The backend decides whether the session is valid: any `401`
+  sends the user there too.
 - Costs render with their source: calculated, provider-reported, `≈` estimated, or "unavailable" — never `$0` for unknown.
 
 ### 4.4 PostgreSQL
