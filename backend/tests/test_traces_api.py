@@ -113,7 +113,7 @@ def test_unknown_totals_are_null_and_never_zero(reader: Reader) -> None:
     assert second["tokens"]["input"] == 0
 
 
-@pytest.mark.parametrize("path", [f"{TRACES}/{{id}}"])
+@pytest.mark.parametrize("path", [f"{TRACES}/{{id}}", f"{TRACES}/{{id}}/spans"])
 def test_every_endpoint_is_isolated_by_project(reader: Reader, path: str) -> None:
     root = _root("private")
     reader.add(root)
@@ -136,4 +136,52 @@ def test_every_endpoint_is_isolated_by_project(reader: Reader, path: str) -> Non
 def test_an_unknown_trace_is_not_found(reader: Reader, trace_id: str) -> None:
     params = {"project_id": str(reader.sender.project_id)}
 
-    assert reader.client.get(f"{TRACES}/{trace_id}", params=params).status_code == 404
+    for path in (f"{TRACES}/{trace_id}", f"{TRACES}/{trace_id}/spans"):
+        assert reader.client.get(path, params=params).status_code == 404
+
+
+def test_spans_come_in_order_with_their_events(reader: Reader) -> None:
+    root = _root("support", 5, status="error", error={"type": "E", "message": "boom"})
+    call = {**_call(root, "0.25"), "metadata": {"tier": "gold"}}
+    orphan = {**_call(root, None, usage=None), "parent_span_id": "a" * 16, "kind": "tool"}
+    del orphan["llm"]
+    event = {
+        "event_type": "event",
+        "event_id": str(uuid.uuid4()),
+        "trace_id": root["trace_id"],
+        "span_id": root["span_id"],
+        "name": "cache.miss",
+        "timestamp": root["start_time"],
+        "attributes": {"k": 1},
+    }
+    reader.add(event, call, orphan, root)
+
+    body = reader.get(f"{TRACES}/{root['trace_id']}/spans")
+
+    spans = {item["span_id"]: item for item in body["data"]}
+    assert body["data"][0]["span_id"] == root["span_id"]
+    assert spans[root["span_id"]]["error"] == {"type": "E", "message": "boom"}
+    assert (spans[root["span_id"]]["usage"], spans[root["span_id"]]["cost"]) == (None, None)
+    assert spans[call["span_id"]]["usage"] == {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cached_input_tokens": 4,
+        "cache_write_input_tokens": None,
+        "reasoning_tokens": None,
+    }
+    assert spans[call["span_id"]]["cost"] == {
+        "amount": "0.2500000000",
+        "currency": "USD",
+        "source": "provider_reported",
+        "reason": None,
+        "pricing_record_id": None,
+    }
+    assert spans[call["span_id"]]["metadata"] == {"tier": "gold"}
+    assert {key: item["orphan"] for key, item in spans.items()} == {
+        root["span_id"]: False,
+        call["span_id"]: False,
+        orphan["span_id"]: True,
+    }
+    assert [(item["name"], item["attributes"]) for item in body["events"]] == [
+        ("cache.miss", {"k": 1})
+    ]
