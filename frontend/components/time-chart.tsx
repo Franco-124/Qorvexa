@@ -17,10 +17,13 @@ export function TimeChart({
   title,
   points,
   formatTick,
+  max,
 }: {
   title: string;
   points: ChartPoint[];
   formatTick: (value: number) => string;
+  /** The top of the scale, to compare several charts. Without it, the largest value. */
+  max?: number;
 }) {
   const length = Date.parse(points.at(-1)?.t ?? "") - Date.parse(points[0]?.t ?? "");
   const time = length > ONE_DAY ? DAY : HOUR;
@@ -45,6 +48,7 @@ export function TimeChart({
               tickLine={false}
               axisLine={false}
               width="auto"
+              domain={[0, max ?? "auto"]}
               tickCount={4}
               niceTicks="snap125"
             />

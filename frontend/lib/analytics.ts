@@ -73,3 +73,27 @@ export type Overview = {
 export function totalTokens({ input, output }: Tokens): number | null {
   return input === null && output === null ? null : (input ?? 0) + (output ?? 0);
 }
+
+type Breakdown = {
+  cost: Cost;
+  cost_per_execution: string | null;
+  tokens: Tokens;
+  latency_ms: Latency;
+  error_rate: number | null;
+};
+export type ModelRow = Breakdown & { provider: string; model: string; requests: number };
+export type AgentRow = Breakdown & { agent_name: string; executions: number };
+export type WorkflowRow = Breakdown & {
+  workflow_name: string;
+  executions: number;
+  agents: string[];
+};
+
+/** `group` is `null` for the calls without a name. */
+export type CostGroup = {
+  group: string | null;
+  total: Cost;
+  series: { t: string; cost: string | null; unavailable_count: number }[];
+};
+
+export type CostSeries = { range: SeriesRange; groups: CostGroup[]; omitted_groups: number };
