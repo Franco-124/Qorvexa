@@ -37,6 +37,29 @@ EXPECTED: dict[str, tuple[str, list[tuple[str | None, str, str, str, str | None]
             ("reply", ANTHROPIC, "llm", "success", None),
         ],
     ),
+    "custom-agent": (
+        "Take an umbrella: rain in Bogotá.\n",
+        [
+            (None, "plan-the-day", "trace", "success", "weather-agent"),
+            ("plan-the-day", "weather-agent", "agent", "success", "weather-agent"),
+            ("weather-agent", "ask-model", "llm", "success", "weather-agent"),
+            ("weather-agent", "weather", "tool", "error", "weather-agent"),
+            ("weather-agent", "weather", "tool", "success", "weather-agent"),
+            ("weather-agent", "ask-model", "llm", "success", "weather-agent"),
+        ],
+    ),
+    "multi-agent": (
+        f"{ANSWER}\n",
+        [
+            (None, "debate", "trace", "success", None),
+            ("debate", "optimist", "agent", "success", "optimist"),
+            ("optimist", OPENAI, "llm", "success", "optimist"),
+            ("debate", "skeptic", "agent", "success", "skeptic"),
+            ("skeptic", OPENAI, "llm", "success", "skeptic"),
+            ("debate", "judge", "agent", "success", "judge"),
+            ("judge", OPENAI, "llm", "success", "judge"),
+        ],
+    ),
 }
 
 
