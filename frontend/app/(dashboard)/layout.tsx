@@ -3,15 +3,10 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { LogoutButton } from "@/components/logout-button";
-import { NavLinks } from "@/components/nav-links";
+import { MainNav } from "@/components/main-nav";
 import { ProjectProvider } from "@/components/project-provider";
 import { ProjectSelector } from "@/components/project-selector";
 import { QueryProvider } from "@/components/query-provider";
-
-const SECTIONS = [
-  { label: "Overview", href: "/" },
-  { label: "Settings", href: "/settings/projects", root: "/settings" },
-];
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   return (
@@ -24,7 +19,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
               <span className="max-md:sr-only">Qorvexa</span>
             </Link>
             <ProjectSelector />
-            <NavLinks label="Main" links={SECTIONS} className="max-md:order-last max-md:w-full md:flex-1 md:flex-col" />
+            <MainNav />
             <LogoutButton />
           </header>
           <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>

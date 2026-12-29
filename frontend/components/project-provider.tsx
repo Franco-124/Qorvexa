@@ -1,36 +1,53 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { useParams, usePathname, useRouter } from "next/navigation";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
+import { projectPath, sectionOf } from "@/lib/project-path";
 import { useProjectList, type Project } from "@/lib/projects";
 
 const STORAGE_KEY = "qorvexa.project";
 
 type ProjectState = {
-  /** The project every page shows. `null` while loading, on error, or when there is none. */
+  /**
+   * The project of the address or, in the pages without one, the last that was selected. `null`
+   * while loading, on error, and when there is none.
+   */
   project: Project | null;
   projects: Project[];
   isPending: boolean;
   error: Error | null;
   retry: () => void;
-  select: (id: string) => void;
+  select: (project: Project) => void;
 };
 
 const ProjectContext = createContext<ProjectState | null>(null);
 
-/** Keeps the selected project between visits. Falls back to the first one. */
 export function ProjectProvider({ children }: { children: ReactNode }) {
   const { data, isPending, error, refetch } = useProjectList();
   const [selected, setSelected] = useState<string | null>(null);
+  const { project: slug } = useParams<{ project?: string }>();
+  const section = sectionOf(usePathname());
+  const router = useRouter();
 
   const projects = data ?? [];
-  // Read once the list is here, which never happens on the server.
+  // Storage is read once the list is here, which never happens on the server.
   const id = selected ?? (data ? readStored() : null);
-  const project = projects.find((candidate) => candidate.id === id) ?? projects[0] ?? null;
+  const project = slug
+    ? (projects.find((candidate) => candidate.slug === slug) ?? null)
+    : (projects.find((candidate) => candidate.id === id) ?? projects[0] ?? null);
 
-  function select(next: string) {
-    setSelected(next);
-    store(next);
+  // Settings keeps showing the project of the page that the user comes from.
+  const opened = slug && project ? project.id : null;
+  if (opened && opened !== selected) setSelected(opened);
+  useEffect(() => {
+    if (opened) store(opened);
+  }, [opened]);
+
+  function select(next: Project) {
+    setSelected(next.id);
+    store(next.id);
+    if (section) router.push(projectPath(next.slug, section));
   }
 
   return (
