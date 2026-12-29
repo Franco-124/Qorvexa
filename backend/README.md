@@ -16,6 +16,7 @@ Environment variables only. Variables added by later work units are documented h
 | `QORVEXA_DATABASE_URL` | yes | — | PostgreSQL URL, `postgresql+asyncpg://user:password@host:5432/db` |
 | `QORVEXA_LOG_LEVEL` | no | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 | `QORVEXA_PUBLIC_URL` | no | `http://localhost:3000` | Where users open the dashboard. State-changing admin requests must come from its origin; `https` makes the session cookie `Secure` |
+| `QORVEXA_RETENTION_DAYS` | no | `30` | Days of telemetry kept for projects without their own `retention_days`, 0–3650. `0` keeps data forever |
 | `QORVEXA_ADMIN_EMAIL` | first start | — | Email of the admin that `qorvexa-admin bootstrap` creates |
 | `QORVEXA_ADMIN_PASSWORD` | first start | — | Its password, 12–128 characters. Ignored once the admin exists; change it through the API |
 
