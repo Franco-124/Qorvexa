@@ -24,9 +24,29 @@ describe("proxy", () => {
     expect(rewriteOf("/api/v1/health")).toBe("http://localhost:8000/api/v1/health");
   });
 
-  it("never lets the request path choose another host", () => {
+  it("never forwards to a host taken from the request path", () => {
     vi.stubEnv("QORVEXA_BACKEND_URL", "http://backend:8000");
 
-    expect(new URL(rewriteOf("//evil.example/api/x") ?? "").host).toBe("backend:8000");
+    expect(rewriteOf("//evil.example/api/x")).toBeNull();
+    expect(new URL(rewriteOf("/api//evil.example/x") ?? "").host).toBe("backend:8000");
+  });
+
+  it("sends pages without a session to the login, and remembers them", () => {
+    const response = proxy(new NextRequest("http://dashboard.example/traces?status=error"));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      "http://dashboard.example/login?next=%2Ftraces%3Fstatus%3Derror",
+    );
+  });
+
+  it.each([
+    ["the login", "/login", undefined],
+    ["a page with a session", "/traces", "qorvexa_session=token"],
+  ])("lets %s through", (_, path, cookie) => {
+    const headers = cookie ? { cookie } : undefined;
+    const response = proxy(new NextRequest(`http://dashboard.example${path}`, { headers }));
+
+    expect(response.headers.get("x-middleware-next")).toBe("1");
   });
 });
