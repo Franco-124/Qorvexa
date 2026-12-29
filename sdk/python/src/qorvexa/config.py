@@ -56,7 +56,7 @@ def resolve_settings(
 ) -> Settings:
     """Resolve and validate settings; raise :class:`ConfigurationError` on invalid input."""
     return Settings(
-        api_key=_resolve("api_key", api_key, None, _parse_text, _check_text),
+        api_key=_resolve("api_key", api_key, None, _parse_text, _check_api_key),
         endpoint=_resolve(
             "endpoint", endpoint, "http://localhost:8000", _parse_text, _check_endpoint
         ),
@@ -118,6 +118,16 @@ def _check_text(value: object, label: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ConfigurationError(f"{label} must be a non-empty string")
     return value.strip()
+
+
+def _check_api_key(value: object, label: str) -> str:
+    text = _check_text(value, label)
+    if not text.isascii() or not text.isprintable() or " " in text:
+        # It could never be sent as a header. The message must not repeat the value.
+        raise ConfigurationError(
+            f"{label} must be the API key alone: ASCII, on one line and without spaces"
+        )
+    return text
 
 
 def _check_bool(value: object, label: str) -> bool:

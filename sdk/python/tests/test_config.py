@@ -137,6 +137,9 @@ def test_invalid_env_value_raises(monkeypatch: pytest.MonkeyPatch, name: str, ra
         {"enabled": "yes"},
         {"capture_content": 1},
         {"api_key": 123},
+        {"api_key": "qvx_\u2026"},
+        {"api_key": "qvx_a\nqvx_b"},
+        {"api_key": "Bearer qvx_a"},
         {"environment": ""},
     ],
 )

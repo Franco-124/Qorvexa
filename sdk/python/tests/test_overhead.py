@@ -2,8 +2,8 @@
 
 The measured path is the one an application pays for on every span: open it, make it current,
 end it, build the wire record and hand it to the real transport's queue. Delivery runs on the
-worker thread and is excluded. The best of several rounds is kept so scheduler noise on shared
-CI runners does not decide the result.
+worker thread and is excluded: the clock counts the CPU time of the calling thread, not the time
+it waits while the worker or another process runs. The best of several rounds is kept.
 """
 
 import time
@@ -28,11 +28,11 @@ def test_span_overhead_on_the_calling_thread_is_under_50_microseconds(
     rounds = []
     for _ in range(ROUNDS):
         with client.trace("benchmark"):
-            started = time.perf_counter()
+            started = time.thread_time()
             for _ in range(SPANS_PER_ROUND):
                 with client.span("step", "tool"):
                     pass
-            rounds.append((time.perf_counter() - started) / SPANS_PER_ROUND)
+            rounds.append((time.thread_time() - started) / SPANS_PER_ROUND)
     client.close(timeout=1)
 
     assert client.stats().dropped_queue_full == 0

@@ -18,7 +18,7 @@ openai = instrument_openai(OpenAI(), qx)
 with qx.trace("customer-support-agent", agent="support-agent"):
     with qx.span("retrieve-context", kind="retrieval"):
         docs = search(question)
-    answer = openai.chat.completions.create(model="gpt-4.1-mini", messages=build(question, docs))
+    answer = openai.chat.completions.create(model="gpt-5.4-mini", messages=build(question, docs))
 ```
 
 The OpenAI call becomes an `llm` span, child of the trace, with tokens, latency and cost.
@@ -47,6 +47,7 @@ Client(
   `http://` or `https://` URL with a host; a trailing `/` is removed. Resolved values are available as `client.settings`.
 - Invalid configuration (for example `batch_size=0`) raises `qorvexa.ConfigurationError` **at construction** — the only
   exception the SDK ever raises, so misconfiguration is visible during startup instead of silently losing data.
+- An `api_key` with spaces, line breaks or characters outside ASCII is invalid configuration too.
 - Missing `api_key` with `enabled=True` logs one warning and disables the client.
 - Create **one client per process** and reuse it. Each client owns one background thread ([ADR 0009](adr/0009-sdk-transport.md)).
 
@@ -217,4 +218,6 @@ finished; `clear()` empties it.
 
 ## 10. Logging
 
-The SDK logs on the `qorvexa` logger and never configures handlers. It never logs API keys, prompts, completions or metadata values.
+The SDK logs on the `qorvexa` logger and never configures handlers. Without a logging configuration, Python writes its
+warnings and errors to `stderr`, so a wrong key or an unreachable backend is visible. To silence them, use
+`logging.getLogger("qorvexa").setLevel(logging.CRITICAL)`. It never logs API keys, prompts, completions or metadata values.
