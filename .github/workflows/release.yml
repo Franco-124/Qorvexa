@@ -1,0 +1,128 @@
+# Builds and checks everything that a release publishes. Only a tag publishes it: docs/RELEASING.md.
+name: release
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [".github/workflows/release.yml", ".github/scripts/**", "docker/*.Dockerfile", "sdk/python/pyproject.toml"]
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Every component has the same version, and the tag too
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: python3 .github/scripts/check_version.py "$TAG"
+
+  package:
+    name: Python package
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Build
+        run: uv build --out-dir dist sdk/python
+      - name: Check the description that PyPI shows
+        run: uvx twine check --strict dist/*
+      - name: Install each file and import it
+        run: |
+          for file in dist/*.whl dist/*.tar.gz; do
+            uv run --isolated --no-project --with "$file" python -c "import qorvexa; print(qorvexa.__version__)"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: dist
+          if-no-files-found: error
+
+  images:
+    name: Image ${{ matrix.component }} (${{ matrix.arch }})
+    needs: version
+    strategy:
+      matrix:
+        component: [backend, frontend]
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    env:
+      IMAGE: ghcr.io/franco-124/qorvexa-${{ matrix.component }}:${{ matrix.arch }}
+      COMPONENT: ${{ matrix.component }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: |
+          docker build -f "docker/$COMPONENT.Dockerfile" -t "$IMAGE" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.licenses=Apache-2.0" \
+            "$COMPONENT"
+      - name: Start and check
+        run: docker/test-$COMPONENT-image.sh "$IMAGE"
+      - name: Save the image that passed
+        run: docker save "$IMAGE" | gzip > image.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image-${{ matrix.component }}-${{ matrix.arch }}
+          path: image.tar.gz
+          retention-days: 7
+          compression-level: 0
+
+  publish-images:
+    name: Publish images
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [package, images]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: image-*
+      - name: Log in
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Push
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for component in backend frontend; do
+            image="ghcr.io/franco-124/qorvexa-$component"
+            for arch in amd64 arm64; do
+              docker load -i "image-$component-$arch/image.tar.gz"
+              docker tag "$image:$arch" "$image:$version-$arch"
+              docker push "$image:$version-$arch"
+            done
+            tags=(-t "$image:$version")
+            # A pre-release, such as 0.1.0rc1, does not become the default version.
+            if [[ "$version" =~ ^[0-9.]+$ ]]; then tags+=(-t "$image:latest"); fi
+            docker buildx imagetools create "${tags[@]}" "$image:$version-amd64" "$image:$version-arm64"
+          done
+
+  publish-package:
+    name: Publish to PyPI
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [package, images, publish-images]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write # trusted publishing: PyPI accepts this workflow, so there is no token to keep
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: dist
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv publish --trusted-publishing always dist/*
