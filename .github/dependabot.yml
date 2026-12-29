@@ -6,7 +6,7 @@ updates:
       interval: weekly
     labels: ["type:chore", "area:ci"]
   - package-ecosystem: uv
-    directories: ["/backend", "/sdk/python", "/e2e", "/reliability"]
+    directories: ["/backend", "/sdk/python", "/e2e", "/reliability", "/examples"]
     schedule:
       interval: weekly
     groups:
