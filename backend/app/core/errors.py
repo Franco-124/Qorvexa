@@ -113,7 +113,11 @@ async def _handle_validation_error(_: Request, exc: Exception) -> JSONResponse:
         return error_response(ErrorCode.BAD_REQUEST, "Request body is not valid JSON.")
     # Input values are never echoed back: only the location and the rule that failed.
     details = [
-        ErrorDetail(field=".".join(str(part) for part in error["loc"][1:]), issue=error["msg"])
+        ErrorDetail(
+            field=".".join(str(part) for part in error["loc"][1:]),
+            # Pydantic adds the prefix to the message of our own validators.
+            issue=error["msg"].removeprefix("Value error, "),
+        )
         for error in errors
     ]
     if all(error["loc"][0] == "query" and error["type"] == "literal_error" for error in errors):
