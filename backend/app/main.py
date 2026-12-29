@@ -15,6 +15,7 @@ from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.core.version import app_version
+from app.ingestion.router import router as ingestion_router
 from app.pricing.router import router as pricing_router
 from app.projects.keys_router import router as keys_router
 from app.projects.router import router as projects_router
@@ -56,4 +57,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(projects_router, prefix=API_PREFIX)
     app.include_router(pricing_router, prefix=API_PREFIX)
     app.include_router(keys_router, prefix=API_PREFIX)
+    app.include_router(ingestion_router, prefix=API_PREFIX)
     return app
