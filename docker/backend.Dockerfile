@@ -1,7 +1,7 @@
 # Backend image. Build it from the repository root:
 #   docker build -f docker/backend.Dockerfile -t qorvexa-backend backend
 
-FROM ghcr.io/astral-sh/uv:0.13.6 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 
 FROM python:3.12-slim-trixie AS build
 COPY --from=uv /uv /usr/local/bin/uv
