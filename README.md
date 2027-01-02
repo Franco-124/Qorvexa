@@ -11,11 +11,11 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-A78BFA" alt="License: Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/status-v0.1.0%20in%20preparation-orange" alt="Status: v0.1.0 in preparation">
+  <img src="https://img.shields.io/badge/status-pre--release%200.1.0rc1-orange" alt="Status: pre-release 0.1.0rc1">
 </p>
 
-> **Status:** every feature of the MVP is built and tested. The first release, `v0.1.0`, is being prepared, so today you install it
-> from this repository.
+> **Status:** the first pre-release, `0.1.0rc1`, is on [PyPI](https://pypi.org/project/qorvexa/) and GHCR. Every feature of the
+> MVP is built and tested. Try it, and [tell us](https://github.com/Franco-124/Qorvexa/issues) where you got stuck.
 
 <p align="center">
   <img src="assets/screenshots/demo.gif" width="860" alt="The overview, the agents, the list of traces and one trace with a failed call">
@@ -42,7 +42,13 @@ cp .env.example .env      # then set the three required values
 docker compose up -d --wait
 ```
 
-Open <http://localhost:3000>, create a project and a key, and follow the [Quickstart](docs/QUICKSTART.md) to send your first trace:
+Open <http://localhost:3000>, create a project and a key, and add the SDK to your application:
+
+```bash
+pip install qorvexa==0.1.0rc1
+```
+
+The [Quickstart](docs/QUICKSTART.md) takes you to your first trace:
 
 ```python
 from openai import OpenAI
