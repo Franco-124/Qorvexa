@@ -1,6 +1,6 @@
 [project]
 name = "qorvexa-backend"
-version = "0.0.0"
+version = "0.1.0rc1"
 description = "Qorvexa backend: ingestion, management and analytics API."
 readme = "README.md"
 license = "Apache-2.0"

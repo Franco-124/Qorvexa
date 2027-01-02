@@ -6,7 +6,10 @@ The SDK, the backend and the dashboard have the same version.
 
 ## [Unreleased]
 
-The first version. It becomes `0.1.0` when it is published; its notes are in [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
+## [0.1.0rc1] - 2027-01-02
+
+The first pre-release, to check the publication and the installation before `0.1.0`. The notes of that version are in
+[docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
 
 ### Added
 
