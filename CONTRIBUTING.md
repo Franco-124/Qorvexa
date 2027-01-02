@@ -2,7 +2,7 @@
 
 Thanks for your interest in Qorvexa. This guide explains how work is organized and what a good contribution looks like.
 
-> The MVP is built and `v0.1.0` is being prepared. Pick an [open issue](https://github.com/Franco-124/Qorvexa/issues), or open one
+> The MVP is built, `0.1.0rc1` is published and `v0.1.0` is being prepared. Pick an [open issue](https://github.com/Franco-124/Qorvexa/issues), or open one
 > before a larger change.
 
 ## Ground rules

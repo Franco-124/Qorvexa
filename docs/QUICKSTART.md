@@ -12,8 +12,8 @@ cp .env.example .env      # then set the three required values
 docker compose up -d --wait
 ```
 
-The three values are the password of the database, and the email and password of the admin. The first start builds the images,
-so it takes some minutes.
+The three values are the password of the database, and the email and password of the admin. The first start downloads
+the images.
 
 ## 2. Create a project and a key
 
@@ -26,13 +26,13 @@ so it takes some minutes.
 In the environment of your application:
 
 ```bash
-pip install openai "qorvexa @ git+https://github.com/Franco-124/Qorvexa#subdirectory=sdk/python"
+pip install openai qorvexa==0.1.0rc1
 export QORVEXA_API_KEY="qvx_..."
 export QORVEXA_ENDPOINT="http://localhost:8000"
 export OPENAI_API_KEY="sk-..."
 ```
 
-The package is not on PyPI yet. From `v0.1.0` on, `pip install qorvexa` is enough.
+This is a pre-release, so give the exact version. From `0.1.0` on, `pip install qorvexa` is enough.
 
 ## 4. Send a trace
 

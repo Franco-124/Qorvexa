@@ -19,7 +19,7 @@ cp .env.example .env      # then set the three required values
 docker compose up -d --wait
 ```
 
-The first start builds the images, creates the tables, loads the bundled prices and creates the admin. Open
+The first start downloads the images, creates the tables, loads the bundled prices and creates the admin. Open
 <http://localhost:3000>, log in, create a project under **Settings > Projects** and a key under **Settings > API keys**, which
 also shows how to connect the SDK.
 
@@ -38,7 +38,7 @@ They are in `.env`. After a change, run `docker compose up -d`.
 | `QORVEXA_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 | `QORVEXA_INGEST_RATE_PER_KEY` | `200` | Ingestion requests per second and API key |
 | `QORVEXA_ANALYTICS_TIMEOUT_SECONDS` | `10` | Longest time of each query of the charts |
-| `QORVEXA_VERSION` | `latest` | Version of the published images |
+| `QORVEXA_VERSION` | `latest` | Version of the published images. `.env.example` sets the newest one. `latest` exists from `0.1.0` on |
 
 There is no CORS setting. The browser only talks to the dashboard, which forwards `/api` to the backend.
 
@@ -105,9 +105,11 @@ Migrations only go forward, so make a backup first. To go back, check out the ol
 
 ```bash
 docker compose exec -T postgres pg_dump -U qorvexa -Fc qorvexa > before-upgrade.dump
-git pull
-docker compose up -d --build --wait
+git pull                  # then set QORVEXA_VERSION in .env to the new version
+docker compose up -d --wait
 ```
+
+To run the code of the repository instead of a published version, add `--build`.
 
 New prices come with new versions. They never change the cost of calls that are already stored.
 

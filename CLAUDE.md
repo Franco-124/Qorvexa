@@ -18,8 +18,9 @@ If code, docs and spec disagree, stop and point out the conflict. Changing a dec
 
 ## Current phase
 
-**Phase 1 (Core SDK) and Phase 2 (Backend)**, in parallel. Phase 0 design is approved (2026-12-15); its decisions are in
-`docs/IMPLEMENTATION_PLAN.md` §9. Work only on issues from the current milestones, one work unit per PR.
+**Phase 6 (v0.1.0 release).** The MVP is built and `0.1.0rc1` is published (2027-01-02). What is left: the usability test with
+3 developers (#52) and the stable release (#63). The decisions of Phase 0 are in `docs/IMPLEMENTATION_PLAN.md` §9. Work only on
+issues from the current milestones, one work unit per PR.
 
 ## Non-negotiable rules
 

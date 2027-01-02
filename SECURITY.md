@@ -2,11 +2,11 @@
 
 ## Supported versions
 
-Qorvexa has not published a release yet. Once `v0.1.0` ships, security fixes will target the latest minor release.
+Qorvexa has only published a pre-release. Once `v0.1.0` ships, security fixes will target the latest minor release.
 
 | Version | Supported |
 |---|---|
-| `main` (pre-release) | Best effort |
+| `main` and `0.1.0rc1` (pre-release) | Best effort |
 
 ## Reporting a vulnerability
 

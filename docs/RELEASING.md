@@ -19,12 +19,13 @@ An owner does this once:
    publishes with no approval.
 2. In PyPI, add a [pending trusted publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/) for the
    project `qorvexa`: owner `Franco-124`, repository `Qorvexa`, workflow `release.yml`, environment `release`.
-3. After the first run, make the two packages public in their settings on GitHub. New ones are private.
+3. After the first run, check that `docker pull` of both images works without a login. If it does not, make the two packages
+   public in their settings on GitHub.
 
 ## Release
 
 1. In a pull request, give the version and date to `Unreleased` in `CHANGELOG.md`, and set the version in `sdk/python/pyproject.toml`, `backend/pyproject.toml` and `frontend/package.json`, and
-   update the lock files with `uv lock`. A pre-release is `0.1.0rc1` in Python and `0.1.0-rc.1` in npm.
+   update the lock files with `uv lock`. Set it also in `.env.example`, `README.md` and `docs/QUICKSTART.md`. A pre-release is `0.1.0rc1` in Python and `0.1.0-rc.1` in npm.
 2. Merge it, and tag that commit: `git tag v0.1.0 && git push origin v0.1.0`.
 3. Approve the environment when the checks pass. A stable version also becomes `latest`; a pre-release does not.
 4. Check it: install the platform with that `QORVEXA_VERSION`, and the SDK with `pip install qorvexa==0.1.0`.
